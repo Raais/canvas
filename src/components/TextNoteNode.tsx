@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type ChangeEvent, type PointerEvent, type RefObject } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type PointerEvent, type RefObject } from 'react';
 import { Handle, NodeResizer, NodeToolbar, Position, useInternalNode, useViewport, type Node, type NodeProps } from '@xyflow/react';
 import { Bold, Code2, FileText, Highlighter, Italic, Link2, ListTodo, Lock, LockOpen, Palette, SquareStack, Strikethrough, Type, Unlink } from 'lucide-react';
 import { useBoardActions } from './board-context';
@@ -27,6 +27,28 @@ export type TextNodeData = {
   mirrorCount?: number;
   sourceMissing?: boolean;
 };
+
+const NOTE_SCROLLER = '.text-body, .text-editor, .markdown-body, .code-body';
+
+export function noteOverflowsY(root: ParentNode | null): boolean {
+  const scroller = root?.querySelector(NOTE_SCROLLER);
+  if (!(scroller instanceof HTMLElement)) return false;
+  return scroller.scrollHeight > scroller.clientHeight + 1;
+}
+
+export function textEditorHistoryCommand(event: {
+  key: string;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+}): 'undo' | 'redo' | null {
+  if (event.altKey || (!event.metaKey && !event.ctrlKey)) return null;
+  const key = event.key.toLowerCase();
+  if (key === 'z' && !event.shiftKey) return 'undo';
+  if ((key === 'z' && event.shiftKey) || key === 'y') return 'redo';
+  return null;
+}
 
 const BACKGROUNDS: Array<BackgroundTone | 'default'> = ['default', 'slate', 'sage', 'sand', 'rose'];
 const TEXTS: Array<TextTone | 'default'> = ['default', 'muted', 'blue', 'sage', 'warm'];
@@ -97,6 +119,7 @@ function NoteChrome({
     const next = apply(data.text, editor.selectionStart, editor.selectionEnd);
     if (!next) return;
     actions.updateText(id, next.text);
+    editor.value = next.text;
     onSelection(true);
     requestAnimationFrame(() => {
       editor.setSelectionRange(next.start, next.end);
@@ -223,13 +246,32 @@ function TextNoteNodeComponent({ id, data, selected }: NodeProps<Node<TextNodeDa
     if (token !== null) ownedToken.current = token;
   }
   const editorRef = useRef<HTMLTextAreaElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const [hasSelection, setHasSelection] = useState(false);
+  const [overflowY, setOverflowY] = useState(false);
   const tone = `note-bg-${data.backgroundTone ?? 'default'} note-ink-${data.textTone ?? 'default'}`;
   const showChrome = selected || (data.editing && data.presentation === 'markdown');
+  const zoomLocked = (selected || data.editing) && overflowY;
 
   function syncSelection(editor: HTMLTextAreaElement) {
     setHasSelection(editor.selectionStart !== editor.selectionEnd);
   }
+
+  useLayoutEffect(() => {
+    const next = noteOverflowsY(contentRef.current);
+    setOverflowY((current) => (current === next ? current : next));
+  }, [data.text, data.editing, data.presentation, data.protected, data.unlocked, data.sourceFilename, data.mirror, data.mirrorCount, data.sourceMissing]);
+
+  useEffect(() => {
+    const root = contentRef.current;
+    if (!root) return;
+    const observer = new ResizeObserver(() => {
+      const next = noteOverflowsY(root);
+      setOverflowY((current) => (current === next ? current : next));
+    });
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [data.editing, data.presentation, data.protected, data.unlocked]);
 
   useEffect(() => {
     if (!data.editing) return;
@@ -253,7 +295,7 @@ function TextNoteNodeComponent({ id, data, selected }: NodeProps<Node<TextNodeDa
   }, [data.editing, id]);
 
   return (
-    <article className={`text-note ${tone}${selected ? ' is-selected' : ''}${data.mirror ? ' is-mirror' : ''}${selected || data.editing ? ' nowheel' : ''}`} onDoubleClick={() => actions.beginEditing(id)}>
+    <article className={`text-note ${tone}${selected ? ' is-selected' : ''}${data.mirror ? ' is-mirror' : ''}${zoomLocked ? ' nowheel' : ''}`} onDoubleClick={() => actions.beginEditing(id)}>
       <NodeResizer isVisible={selected} minWidth={TEXT_MIN_WIDTH} minHeight={TEXT_RESIZE_MIN_HEIGHT} />
       {showChrome ? <NoteChrome id={id} data={data} editorRef={editorRef} hasSelection={hasSelection} onSelection={setHasSelection} /> : null}
       {HANDLE_SIDES.map((side) => (
@@ -261,7 +303,7 @@ function TextNoteNodeComponent({ id, data, selected }: NodeProps<Node<TextNodeDa
           <span className="port-dot" style={{ transform: visualHandleTransform() }} />
         </Handle>
       ))}
-      <div className="text-note-content">
+      <div className="text-note-content" ref={contentRef}>
         {data.sourceFilename && !data.editing ? <p className="source-filename" title={data.sourceFilename}>{data.sourceFilename}</p> : null}
         {data.sourceMissing ? <p className="source-filename">Source unavailable</p> : null}
         {data.mirror && !data.editing ? <p className="mirror-mark" title="Live mirror of this note">Mirror</p> : null}
@@ -275,7 +317,7 @@ function TextNoteNodeComponent({ id, data, selected }: NodeProps<Node<TextNodeDa
           <textarea
             ref={editorRef}
             className="text-editor nodrag nopan"
-            value={data.text}
+            defaultValue={data.text}
             aria-label="Note text"
             onChange={(event) => {
               actions.updateText(id, event.target.value);
@@ -288,6 +330,14 @@ function TextNoteNodeComponent({ id, data, selected }: NodeProps<Node<TextNodeDa
               actions.endEditing(token);
             }}
             onKeyDown={(event) => {
+              const history = textEditorHistoryCommand(event);
+              if (history) {
+                event.preventDefault();
+                event.stopPropagation();
+                document.execCommand(history);
+                syncSelection(event.currentTarget);
+                return;
+              }
               const finish = event.key === 'Escape' || (event.key === 'Enter' && (event.metaKey || event.ctrlKey));
               if (!finish) return;
               event.preventDefault();
