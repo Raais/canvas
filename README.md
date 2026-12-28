@@ -32,7 +32,7 @@ A new board starts dark. Project → Canvas background can switch it to light, a
 
 Notes, image bytes, positions, dimensions, links, groups, and the viewport are stored in IndexedDB in a database named `raais-canvas-db`. Saves are automatic. If a save fails, the open board stays on screen and the toolbar reports the failure.
 
-The board itself is not stored in `localStorage`. A board's appearance is part of the document, not a separate site setting. The only `localStorage` entry is the optional image-optimization preference. GitHub Pages sites on `raais.github.io` share one origin, so the browser quota shown in the project menu is not exclusive to canvas.
+The board itself is not stored in `localStorage`. A board's appearance is part of the document, not a separate site setting. `localStorage` holds only the optional image-optimization preference, the AI access key, and whether AI access is on. GitHub Pages sites on `raais.github.io` share one origin, so the browser quota shown in the project menu is not exclusive to canvas.
 
 The browser can still delete site data. An exported archive is the copy to keep. canvas does not upload the board anywhere. External image links are recorded as URLs only; their bytes are not included. A website card stores its address in the board and in an exported ZIP. That address is not encrypted. A query string can contain a private token, so do not bookmark a secret URL you would not want in a backup.
 
@@ -82,6 +82,33 @@ When it is on, newly pasted, dropped, or selected PNG and JPEG pictures are resi
 
 GIF, animated PNG, WebP, and AVIF files are stored unchanged, so an animation is not flattened. An ordinary PNG is still eligible. A savings note disappears after a few seconds, or sooner if it is dismissed. Images already on the board are left alone. External image links are not downloaded or recompressed. Encoding runs in a Web Worker with the browser's own WebP encoder, including while canvas is open offline after the app has been cached. A picture can still be rejected when the stored file would be over 64 MiB or the board would no longer fit in a 256 MiB archive.
 
+## AI access
+
+A local AI app such as Codex can edit the open board through an MCP server that runs on the same computer. It can create, edit, move, resize, link, group, mirror, draw, and delete, and it can move the camera. Edits appear live, and each batch is one undo.
+
+1. In canvas, open Project → AI access and copy the key.
+2. Register the server, using the full path to this repository:
+
+   ```sh
+   codex mcp add canvas --env CANVAS_KEY=<key> -- bun /path/to/canvas/mcp/server.ts
+   ```
+
+3. Turn on AI access. Chrome may ask to let the page reach apps on this device.
+
+It starts off. The server listens only on `127.0.0.1` port 47821, accepts only the canvas page, and both sides must hold the key. The connected app can read note text and may send it to its AI provider. Password-protected notes are reported only as locked, even while they are open. An edit is refused if the board changed since the app last read it, or if it touches the note being typed in. A read-only tab cannot be edited.
+
+The app does not have to work out coordinates:
+
+- `find` starts with a short outline of the board, then searches by text, by everything linked to a node, by group, by kind, or by area.
+- `create_diagram` takes notes and links. canvas sizes each note to its text and places the result in empty space.
+- `arrange` lays out existing nodes as a tree, row, column, or grid, lines them up, or places them beside another node.
+
+After an edit, canvas warns about overlaps, cut-off text, and covered group names that the edit caused. It never moves anything to fix them, because an overlap can be intended. When an edit is refused because the board changed, the reply lists what changed. Layout uses [Dagre](https://github.com/dagrejs/dagre), which loads the first time it is needed.
+
+The same tools work in the browser console: `canvas.help()` lists them, then `canvas.find()`, `await canvas.createDiagram({...})`, `await canvas.arrange({...})`, `canvas.apply([...])`, and `canvas.setCamera({...})`. A new feature becomes available to both by adding one entry to `src/automation/commands.ts`. Adding images or files, voice notes, passwords, saved views, and imports are not available to AI yet.
+
+`bun mcp/eval.ts --model <model>` gives a model ten small canvas tasks, with and without the three tools above, and reports how many it completed. It uses temporary boards in memory, the signed-in Codex account, and that account's quota.
+
 ## Install and offline
 
 A current Chromium browser can install canvas from the address bar or the browser menu. Installation is optional. The page at `https://raais.github.io/canvas/` and an installed window use the same editor.
@@ -125,8 +152,6 @@ bun run build
 ## Persistence
 
 Notes, image bytes, positions, dimensions, and the viewport are stored in IndexedDB in a database named `raais-canvas-db`. GitHub Pages sites on `raais.github.io` share one origin, so the database name is specific to this app.
-
-`localStorage` is not used.
 
 Browser storage can be cleared by the browser or by site-data controls. Export a `.canvas.zip` archive if you need a copy you can keep. Do not treat the stored board as a permanent archive by itself.
 

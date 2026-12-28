@@ -1,4 +1,5 @@
 import { SlidersHorizontal } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { ATLAS_LAB_ENABLED } from '../backgrounds/atlas-tuning';
 import { archivePressure } from '../ingest/admission';
 import { WEBP_OPTIMIZER_LABEL } from '../ingest/image-optimizer-config';
@@ -18,6 +19,7 @@ type ProjectMenuProps = {
   optimizeImages: boolean;
   physicsEnabled: boolean;
   readOnly: boolean;
+  aiAccess: ReactNode;
   onPhysicsEnabled: (enabled: boolean) => void;
   onOptimizeImages: (enabled: boolean) => void;
   onPattern: (pattern: BackgroundPattern) => void;
@@ -45,6 +47,7 @@ export function ProjectMenu({
   optimizeImages,
   physicsEnabled,
   readOnly,
+  aiAccess,
   onPhysicsEnabled,
   onOptimizeImages,
   onPattern,
@@ -134,6 +137,8 @@ export function ProjectMenu({
             <p className="project-note">Resize large images and compress them to WebP before saving. Saves storage space but may soften fine details and text. Existing images are unchanged.</p>
             <p className="project-note">{WEBP_OPTIMIZER_LABEL}</p>
           </section>
+          <div className="project-divider" />
+          {aiAccess}
           <div className="project-divider" />
           <div className="project-actions">
             <p className="menu-label">Project actions</p>

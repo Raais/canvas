@@ -170,6 +170,16 @@ import { WebsiteDialog } from './WebsiteDialog';
 import { WebsiteNode } from './WebsiteNode';
 import { createEdgeProjection, createNodeProjection, type CanvasFlowNode } from './flow-projection';
 import { downloadBlob } from '../project/download';
+import { AiAccessSection, useAiAccess } from '../automation/AiAccess';
+import { createCanvasApi, type CanvasApi, type CanvasHost } from '../automation/canvas-api';
+import { measureNoteHeight } from '../automation/measure';
+
+declare global {
+  interface Window {
+    /** Console and automation access to the open board. Start with `canvas.help()`. */
+    canvas?: CanvasApi;
+  }
+}
 
 type Tool = CanvasTool;
 
@@ -1838,6 +1848,83 @@ function BoardSurface({ session }: { session: SessionProps }) {
     void flowRef.current.setViewport(recallViewport(view), { duration: cameraDuration(300) });
   }
 
+  function automationBusy(): string | null {
+    if (blockedRef.current) return 'This tab cannot edit the board right now. It may be read-only or still opening.';
+    if (gestureRef.current || inkGestureRef.current || rotationAdjustRef.current) return 'Someone is moving or drawing on the board. Try again in a moment.';
+    if (renameBefore.current) return 'Someone is renaming a group. Try again when they finish.';
+    if (passwordBusy || confirmingRef.current || ingestRef.current > 0) return 'canvas is waiting for another action to finish. Try again in a moment.';
+    return null;
+  }
+
+  function commitAutomation(next: Board, before: Board | null) {
+    if (blockedRef.current) return;
+    const opened = before ? textBefore.current : null;
+    // Typing so far becomes its own undo step, so this edit lands after it in history.
+    if (before && opened && JSON.stringify(opened.nodes) !== JSON.stringify(before.nodes)) {
+      historyRef.current = pushHistory(historyRef.current, opened);
+    }
+    publish(next, before, 'save');
+    if (opened) textBefore.current = structuredClone(next);
+    if (!before) return;
+    const liveNodes = new Set(next.nodes.map((node) => node.id));
+    const liveEdges = new Set(next.edges.map((edge) => edge.id));
+    replaceSelection(selectedRef.current.filter((id) => liveNodes.has(id)));
+    replaceEdgeSelection(selectedEdgeRef.current.filter((id) => liveEdges.has(id)));
+    setUrlEpoch((value) => value + 1);
+  }
+
+  const automationHost: CanvasHost = {
+    board: () => boardRef.current,
+    selection: () => selectedRef.current,
+    editingId: () => editingRef.current,
+    viewport: () => flowRef.current.getViewport(),
+    pane() {
+      const pane = document.querySelector('.react-flow');
+      return pane instanceof HTMLElement
+        ? { width: pane.clientWidth, height: pane.clientHeight }
+        : { width: window.innerWidth, height: window.innerHeight };
+    },
+    busy: automationBusy,
+    commit: commitAutomation,
+    moveCamera(viewport) {
+      // A hidden tab gets no animation frames, so an animated move would never finish.
+      void flowRef.current.setViewport(viewport, { duration: document.hidden ? 0 : cameraDuration(300) });
+    },
+    select(ids) {
+      replaceSelection(ids);
+      replaceEdgeSelection([]);
+    },
+    undo: () => restoreHistory('undo'),
+    redo: () => restoreHistory('redo'),
+    noteHeight: measureNoteHeight,
+  };
+  const automationRef = useRef(automationHost);
+  automationRef.current = automationHost;
+  const automationApi = useRef<CanvasApi | null>(null);
+  useEffect(() => {
+    const api = createCanvasApi({
+      board: () => automationRef.current.board(),
+      selection: () => automationRef.current.selection(),
+      editingId: () => automationRef.current.editingId(),
+      viewport: () => automationRef.current.viewport(),
+      pane: () => automationRef.current.pane(),
+      busy: () => automationRef.current.busy(),
+      commit: (next, before) => automationRef.current.commit(next, before),
+      moveCamera: (viewport) => automationRef.current.moveCamera(viewport),
+      select: (ids) => automationRef.current.select(ids),
+      undo: () => automationRef.current.undo(),
+      redo: () => automationRef.current.redo(),
+      noteHeight: measureNoteHeight,
+    });
+    automationApi.current = api;
+    window.canvas = api;
+    return () => {
+      automationApi.current = null;
+      if (window.canvas === api) delete window.canvas;
+    };
+  }, []);
+  const aiAccess = useAiAccess(() => automationApi.current, browserStorage(), readOnly);
+
   const projectedNodes = useMemo(() => {
     return nodeProjection.current.project(board.nodes, {
       selected: new Set(selectedIds),
@@ -2513,6 +2600,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
               optimizeImages={optimizeImages}
               physicsEnabled={physicsIsEnabled(board)}
               readOnly={readOnly}
+              aiAccess={<AiAccessSection access={aiAccess} readOnly={readOnly} />}
               onPhysicsEnabled={(enabled) => {
                 const next = applyPhysicsPreference(blockedRef.current, boardRef.current, enabled);
                 if (next === boardRef.current) return;
