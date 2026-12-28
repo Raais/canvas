@@ -1,3 +1,4 @@
+import './happy-dom-setup';
 import { describe, expect, test } from 'bun:test';
 import { createZoomStyle, FAR_ZOOM } from '../editor/zoom-style';
 
