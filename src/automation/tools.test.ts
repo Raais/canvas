@@ -230,6 +230,19 @@ describe('feedback on edits', () => {
     expect(warn([{ command: 'move', id: inside.g, dx: 50 }])).toBe('[]');
   });
 
+  test('an edit made before the board was renamed cannot overwrite the new title', async () => {
+    const { state, api } = headlessCanvas();
+    const { version } = must(api.find());
+    state.board = { ...state.board, title: 'Chosen by the user' };
+    const commands = [{ command: 'edit_board', title: 'Chosen by the AI' }];
+    const refused = await callCanvas(api, 'apply', { version, commands });
+    expect(refused.ok).toBe(false);
+    expect((refused.changes as { board?: { title: string } }).board?.title).toBe('Chosen by the user');
+    expect(state.board.title).toBe('Chosen by the user');
+    expect((await callCanvas(api, 'apply', { version: refused.version, commands })).ok).toBe(true);
+    expect(state.board.title).toBe('Chosen by the AI');
+  });
+
   test('an outdated edit is refused with the differences, and works with the new version', async () => {
     const { api, state, refs } = seeded([note('a', 'A', 0, 0), note('b', 'B', 500, 0)]);
     const { version } = must(api.find());

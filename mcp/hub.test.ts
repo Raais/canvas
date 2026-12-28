@@ -26,7 +26,7 @@ function page(port: number, key: string) {
   const states: BridgeState[] = [];
   const bridge = openBridge({ key, api: () => api, onState: (state) => states.push(state), url: `ws://127.0.0.1:${port}` });
   cleanup.push(() => bridge.close());
-  return { states, board: () => state.board };
+  return { states, api, board: () => state.board, close: () => bridge.close() };
 }
 
 function hub(port: number, key: string, waitMs = 2000) {
@@ -59,6 +59,27 @@ describe('canvas MCP hub', () => {
     const after = await second.call('get_board', {});
     expect((after.nodes as unknown[] | undefined)?.length).toBe(1);
   }, 15_000);
+
+  test('an edit still waiting when AI access goes off never reaches the board', async () => {
+    const port = freePort();
+    const key = randomToken();
+    const server = hub(port, key);
+    actAsPage('https://raais.github.io');
+    const tab = page(port, key);
+    const { version } = await server.call('find', {});
+    const { createDiagram } = tab.api;
+    let work: Promise<unknown> = Promise.resolve();
+    // Switches off right after the diagram starts, while its layout engine is still loading.
+    tab.api.createDiagram = (diagram, options) => {
+      const running = createDiagram(diagram, options);
+      work = running;
+      tab.close();
+      return running;
+    };
+    expect((await server.call('create_diagram', { version, notes: [{ text: 'Late' }] })).ok).toBe(false);
+    expect(((await work) as { ok: boolean }).ok).toBe(false);
+    expect(tab.board().nodes.length).toBe(0);
+  });
 
   test('a page with another key is never connected', async () => {
     const port = freePort();

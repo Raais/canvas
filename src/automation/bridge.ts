@@ -11,12 +11,16 @@ const ENABLED_ITEM = 'canvas-ai-access';
 export function openBridge(options: { key: string; api: () => CanvasApi | null; onState: (state: BridgeState) => void; url?: string }): { close(): void } {
   let closed = false;
   let socket: WebSocket | null = null;
+  let session: AbortController | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   function open() {
     if (closed) return;
     const current = new WebSocket(options.url ?? BRIDGE_URL);
     socket = current;
+    // Work that is still waiting when this connection ends must not reach the board.
+    const live = new AbortController();
+    session = live;
     const nonce = randomToken(16);
     let trusted = false;
     let ready = false;
@@ -45,13 +49,14 @@ export function openBridge(options: { key: string; api: () => CanvasApi | null; 
       const api = options.api();
       let reply: unknown;
       try {
-        reply = api ? await callCanvas(api, message.method, message.params) : { ok: false, error: 'canvas is still opening.' };
+        reply = api ? await callCanvas(api, message.method, message.params, live.signal) : { ok: false, error: 'canvas is still opening.' };
       } catch {
         reply = { ok: false, error: 'canvas could not finish that request.' };
       }
       send({ type: 'reply', id: message.id, reply });
     };
     current.onclose = () => {
+      live.abort();
       if (closed || socket !== current) return;
       options.onState(ending);
       timer = setTimeout(open, RETRY_MS);
@@ -75,6 +80,7 @@ export function openBridge(options: { key: string; api: () => CanvasApi | null; 
   return {
     close() {
       closed = true;
+      session?.abort();
       clearTimeout(timer);
       socket?.close();
     },

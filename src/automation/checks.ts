@@ -1,3 +1,4 @@
+import { physicsIsEnabled } from '../domain/board';
 import { childrenOf, isContentNode, worldBounds } from '../domain/geometry';
 import type { Board, BoardNode, Rect } from '../domain/types';
 import { GROUP_HEADER } from './commands';
@@ -11,6 +12,17 @@ const CHANGE_TEXT_LIMIT = 500;
 const TOUCHING = 4;
 
 type Content = Pick<Board, 'nodes' | 'edges'>;
+
+/** The settings `edit_board` can change, in the words get_board uses for them. */
+export type BoardSettings = Record<'title' | 'appearance' | 'background' | 'physics', string | boolean>;
+
+export function settingsOf(board: Board): BoardSettings {
+  return { title: board.title, appearance: board.appearance, background: board.backgroundPattern, physics: physicsIsEnabled(board) };
+}
+
+export function sameSettings(a: BoardSettings, b: BoardSettings): boolean {
+  return a.title === b.title && a.appearance === b.appearance && a.background === b.background && a.physics === b.physics;
+}
 
 /** What the note shows, with a mirror showing its source. Null when there is nothing to measure. */
 export function noteContent(nodes: readonly BoardNode[], node: BoardNode): NoteContent | null {
@@ -79,7 +91,7 @@ export function warningsFor(before: Content, after: Board, measure: MeasureNote)
 }
 
 /** The difference an agent needs after its view went stale. Null when a full read is simpler. */
-export function changesBetween(before: Content, after: Board): Record<string, unknown> | null {
+export function changesBetween(before: Content & { settings: BoardSettings }, after: Board): Record<string, unknown> | null {
   const past: Board = { ...after, nodes: before.nodes, edges: before.edges };
   const compare = <T extends { id: string }>(old: readonly T[], current: readonly T[], describeOld: (item: T) => unknown, describeNew: (item: T) => unknown) => {
     const known = new Map(old.map((item) => [item.id, item]));
@@ -97,6 +109,7 @@ export function changesBetween(before: Content, after: Board): Record<string, un
   const links = compare(before.edges, after.edges, describeLink, describeLink);
   const total = [nodes, links].reduce((sum, part) => sum + part.added.length + part.changed.length + part.removed.length, 0);
   if (total > MAX_CHANGES) return null;
+  const settings = settingsOf(after);
   const report: Record<string, unknown> = {
     addedNodes: nodes.added.map((node) => describeNode(after, node, CHANGE_TEXT_LIMIT)),
     changedNodes: nodes.changed.map((node) => describeNode(after, node, CHANGE_TEXT_LIMIT)),
@@ -105,7 +118,10 @@ export function changesBetween(before: Content, after: Board): Record<string, un
     changedLinks: links.changed.map(describeLink),
     removedLinks: links.removed,
   };
-  return Object.fromEntries(Object.entries(report).filter(([, list]) => Array.isArray(list) && list.length > 0));
+  return {
+    ...Object.fromEntries(Object.entries(report).filter(([, list]) => Array.isArray(list) && list.length > 0)),
+    ...(sameSettings(before.settings, settings) ? {} : { board: settings }),
+  };
 }
 
 function parentOf(node: BoardNode): string | null {

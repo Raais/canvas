@@ -4,7 +4,7 @@ import { boundsOfNodes, findNode, worldBounds } from '../domain/geometry';
 import { textEditTarget } from '../domain/mirrors';
 import { MAX_ZOOM, MIN_ZOOM, type Board, type ImageNode, type Rect, type Viewport } from '../domain/types';
 import { arrangeNodes, ARRANGE_FIELDS } from './arrange';
-import { changesBetween, warningsFor } from './checks';
+import { changesBetween, sameSettings, settingsOf, warningsFor, type BoardSettings } from './checks';
 import { applyCommands, commandGuide } from './commands';
 import { DEFAULT_TEXT_LIMIT, describeLink, describeNode } from './describe';
 import { buildDiagram, DIAGRAM_FIELDS, DIAGRAM_LINK_FIELDS, DIAGRAM_NOTE_FIELDS } from './diagram';
@@ -40,7 +40,7 @@ export const VIEW_IMAGE_FIELDS = {
 
 export type Reply = { ok: true; [key: string]: unknown } | { ok: false; error: string; [key: string]: unknown };
 
-type Content = Pick<Board, 'id' | 'nodes' | 'edges'>;
+type Content = Pick<Board, 'id' | 'nodes' | 'edges'> & { settings: BoardSettings };
 
 export type CanvasApi = {
   /** Lists every method, command and field. */
@@ -67,11 +67,12 @@ export function createCanvasApi(host: CanvasHost, session: string = crypto.rando
   let seen: Content | null = null;
   const past = new Map<string, Content>();
 
-  /** Changes with the content only, so panning around does not make an agent's view stale. */
+  /** Changes with the content and board settings, so panning around does not make an agent's view stale. */
   function version(): string {
     const board = host.board();
-    if (!seen || seen.id !== board.id || seen.nodes !== board.nodes || seen.edges !== board.edges) {
-      seen = { id: board.id, nodes: board.nodes, edges: board.edges };
+    const settings = settingsOf(board);
+    if (!seen || seen.id !== board.id || seen.nodes !== board.nodes || seen.edges !== board.edges || !sameSettings(seen.settings, settings)) {
+      seen = { id: board.id, nodes: board.nodes, edges: board.edges, settings };
       count += 1;
       past.set(`${session}-${count}`, seen);
       past.delete(`${session}-${count - REMEMBERED_VERSIONS}`);
@@ -93,7 +94,9 @@ export function createCanvasApi(host: CanvasHost, session: string = crypto.rando
     };
   }
 
+  /** Runs right before an edit, after any waiting, so it sees the board and the connection as they are now. */
   function blocked(options: unknown): Reply | null {
+    if (isRecord(options) && options.signal instanceof AbortSignal && options.signal.aborted) return DISCONNECTED;
     const expected = isRecord(options) ? options.version : undefined;
     if (expected !== undefined && expected !== version()) return outdated(expected);
     const reason = host.busy();
@@ -265,10 +268,14 @@ function guide(): string {
   ].join('\n');
 }
 
+const DISCONNECTED: Reply = { ok: false, error: 'AI access was turned off or the connection dropped. Nothing was changed.' };
 const NEEDS_VERSION: Reply = { ok: false, error: 'version is required. Call find or get_board first.' };
 
-/** Entry point for messages from outside the page. Only these methods can be reached. */
-export async function callCanvas(api: CanvasApi, method: unknown, params: unknown): Promise<Reply> {
+/**
+ * Entry point for messages from outside the page. Only these methods can be reached.
+ * An edit that is still waiting when `signal` aborts is dropped.
+ */
+export async function callCanvas(api: CanvasApi, method: unknown, params: unknown, signal?: AbortSignal): Promise<Reply> {
   const input = isRecord(params) ? params : {};
   const { version, ...rest } = input;
   switch (method) {
@@ -279,18 +286,18 @@ export async function callCanvas(api: CanvasApi, method: unknown, params: unknow
     case 'view_image':
       return api.viewImage(input);
     case 'apply':
-      return typeof version === 'string' ? api.apply(input.commands, { version }) : NEEDS_VERSION;
+      return typeof version === 'string' ? api.apply(input.commands, { version, signal }) : NEEDS_VERSION;
     case 'create_diagram':
-      return typeof version === 'string' ? api.createDiagram(rest, { version }) : NEEDS_VERSION;
+      return typeof version === 'string' ? api.createDiagram(rest, { version, signal }) : NEEDS_VERSION;
     case 'arrange':
-      return typeof version === 'string' ? api.arrange(rest, { version }) : NEEDS_VERSION;
+      return typeof version === 'string' ? api.arrange(rest, { version, signal }) : NEEDS_VERSION;
     case 'set_camera':
       return api.setCamera(input);
     case 'select':
       return api.select(input.ids);
     case 'undo':
     case 'redo':
-      return typeof version === 'string' ? api[method]({ version }) : NEEDS_VERSION;
+      return typeof version === 'string' ? api[method]({ version, signal }) : NEEDS_VERSION;
     default:
       return { ok: false, error: 'That method does not exist.' };
   }
