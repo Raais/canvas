@@ -25,6 +25,7 @@ export const HOTKEY_GROUPS: HotkeyGroup[] = [
       { keys: [['Z']], what: 'Zoom out to fit everything, with nothing selected' },
       { keys: [['U']], what: 'Shrink the selected node to its smallest size' },
       { keys: [['Enter']], what: 'Edit the selected note' },
+      { keys: [['F']], what: 'Change the note text: case, sorting, Base64, JSON and more' },
       { keys: [['L']], what: 'Link two selected nodes' },
       { keys: [['Shift', 'C']], what: 'Copy what is inside: image, link or note text' },
       { keys: [['mod', 'C']], what: 'Copy the selected nodes' },
@@ -58,6 +59,13 @@ export const HOTKEY_GROUPS: HotkeyGroup[] = [
     items: [
       { keys: [['↑'], ['↓']], what: 'Move through results' },
       { keys: [['Enter']], what: 'Go to the result' },
+    ],
+  },
+  {
+    title: 'Changing note text',
+    items: [
+      { keys: [['Enter']], what: 'Put the result in a new note' },
+      { keys: [['Shift', 'Enter']], what: 'Replace the text' },
     ],
   },
   {

@@ -1375,6 +1375,33 @@ button:focus-visible, .title-input:focus-visible, select:focus-visible {
   background: color-mix(in srgb, var(--muted) 85%, transparent);
 }
 .search-empty { margin: 0; padding: 8px 14px 14px; color: var(--muted); }
+.alchemy { width: min(520px, calc(100% - 32px)); }
+.alchemy-functions, .alchemy-preview {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 75%, transparent) transparent;
+}
+.alchemy-functions { flex: 0 1 260px; min-height: 80px; padding: 0 6px 6px; }
+.alchemy-functions .search-result { align-items: baseline; padding: 6px 10px; cursor: pointer; }
+.alchemy-functions .search-result strong { flex: 0 0 auto; font-weight: 560; }
+.alchemy-result { display: grid; flex: 0 0 auto; gap: 8px; padding: 10px 14px 12px; border-top: 1px solid var(--line); }
+.alchemy-result p { margin: 0; color: var(--muted); font-size: 12px; }
+.alchemy-result .alchemy-error { color: var(--text); font-size: 13px; overflow-wrap: anywhere; }
+.alchemy-preview {
+  max-height: 160px;
+  margin: 0;
+  font-family: 'Geist Mono', monospace;
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.alchemy-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 -8px; }
+.alchemy-actions button { appearance: none; border: 0; border-radius: var(--radius-control); background: transparent; padding: 6px 8px; color: var(--text); cursor: pointer; }
+.alchemy-actions button:hover:not(:disabled) { background: var(--pressed); }
+.alchemy-actions button:disabled { opacity: 0.45; cursor: default; }
+.alchemy-actions kbd { margin-left: 4px; color: var(--muted); font: inherit; font-size: 11px; }
+.alchemy-actions label { display: flex; align-items: center; gap: 6px; margin-left: auto; padding: 6px 8px; font-size: 13px; cursor: pointer; }
 .search-section {
   margin: 8px 14px 2px;
   color: var(--muted);

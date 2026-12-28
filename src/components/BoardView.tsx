@@ -54,13 +54,14 @@ import {
   replaceProtectedPayload,
   unprotectTextNode,
 } from '../domain/board';
-import { facingHandles, isContentNode, normalizeRect, worldTopLeft } from '../domain/geometry';
+import { facingHandles, isContentNode, normalizeRect, worldTopLeft, worldBounds } from '../domain/geometry';
 import { toggleTaskAt } from '../domain/markdown';
 import { gesturePhase, sameSelection } from '../editor/interaction';
 import { dragBodyUpdates, FLOW_MULTI_SELECTION_KEYS, FLOW_SELECTION_KEY, nextShiftHeld, relaxDrag, shouldRelaxDrag, syncDragLedger } from '../editor/pulling';
-import { collapseSelectionKey, copyContentsKey, eraserToolKey, penToolKey, plainShortcutBlocked, searchShortcut, zoomOutKey, zoomStepKey, zoomSelectionKey } from '../editor/shortcuts';
+import { alchemyKey, collapseSelectionKey, copyContentsKey, eraserToolKey, penToolKey, plainShortcutBlocked, searchShortcut, zoomOutKey, zoomStepKey, zoomSelectionKey } from '../editor/shortcuts';
 import { decideEscape } from '../editor/xray-escape';
 import { createZoomStyle } from '../editor/zoom-style';
+import { addResultNote, dressNote, findIngredient, replaceNoteText } from '../alchemy/note';
 import { planCopy, writeImage } from '../editor/copy-contents';
 import { connectNodes, deleteEdges, hasUndirectedLink } from '../domain/graph';
 import { cameraDuration, farthestZoom, frameViewport, noteJumpZoom } from '../domain/camera';
@@ -133,6 +134,7 @@ import { canonicalViewportUpdate } from '../project/viewport-write';
 import { BoardActionsProvider, type BoardActions } from './board-context';
 import { edgeTypes } from './RelationshipEdge';
 import { SavedViewsPanel } from './SavedViewsPanel';
+import { AlchemyPanel, type AlchemyAction, type AlchemyResult } from './AlchemyPanel';
 import { SearchPalette, XrayStatusChip } from './SearchPalette';
 import { createXrayPresentation } from './xray-presentation';
 import { NodeClockProvider, useMinuteClock } from './node-clock';
@@ -250,6 +252,8 @@ function BoardSurface({ session }: { session: SessionProps }) {
   const lastZoomStep = useRef(0);
   const [readOnly, setReadOnly] = useState(false);
   const [unlockEpoch, setUnlockEpoch] = useState(0);
+  const [alchemyId, setAlchemyId] = useState<string | null>(null);
+  const [alchemyLink, setAlchemyLink] = useState(false);
   const [passwordPrompt, setPasswordPrompt] = useState<{ mode: 'protect' | 'unlock'; id: string } | null>(null);
   const [websiteDialog, setWebsiteDialog] = useState<{ mode: 'create' | 'edit'; id: string | null; url: string; title: string } | null>(null);
   const [pdfNodeId, setPdfNodeId] = useState<string | null>(null);
@@ -355,7 +359,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
   confirmingRef.current = confirming !== null;
   const writerRef = useRef(false);
   const overlayRef = useRef(false);
-  overlayRef.current = projectOpen || shortcutsOpen || confirming !== null || searchOpen || viewsOpen || passwordPrompt !== null || voiceOpen || suitcaseId !== null || pdfNodeId !== null;
+  overlayRef.current = projectOpen || shortcutsOpen || confirming !== null || searchOpen || viewsOpen || passwordPrompt !== null || voiceOpen || suitcaseId !== null || pdfNodeId !== null || alchemyId !== null;
   const foreignRef = useRef(false);
   const exportHold = useRef<{ board: Board; assets: AssetRecord[]; unsaved: boolean; key: string } | null>(null);
   const pasteRepeat = useRef({ key: '', count: 0 });
@@ -1033,6 +1037,61 @@ function BoardSurface({ session }: { session: SessionProps }) {
     written.then(() => say(plan.done), () => say('The browser could not copy that.'));
   }
 
+  function ingredientOf(selected: readonly string[]) {
+    return findIngredient(boardRef.current, selected, (id) => unlockedRef.current.get(id)?.text);
+  }
+
+  function openAlchemy() {
+    const found = ingredientOf(selectedRef.current);
+    if ('reason' in found) setNotice({ text: found.reason, source: 'ingest', ephemeral: true });
+    else setAlchemyId(found.id);
+  }
+
+  function applyAlchemy(action: AlchemyAction, { fn, input, text }: AlchemyResult) {
+    const say = (message: string) => setNotice({ text: message, source: 'ingest', ephemeral: true });
+    const from = alchemyId ? ingredientOf([alchemyId]) : null;
+    setAlchemyId(null);
+    if (action === 'copy') {
+      navigator.clipboard.writeText(text).then(() => say('Result copied.'), () => say('The browser could not copy that.'));
+      return;
+    }
+    if (blockedRef.current || !from) return;
+    if ('reason' in from || from.text !== input) {
+      say('The note changed in the meantime. Nothing was replaced or added.');
+      return;
+    }
+    const before = boardRef.current;
+    if (action === 'new') {
+      if (from.isProtected) return;
+      const added = addResultNote(before, from, text, fn.format, alchemyLink, measureNoteHeight);
+      publish(added.board, before, 'save');
+      replaceSelection([added.id]);
+      replaceEdgeSelection([]);
+      bringIntoView(added.id);
+      return;
+    }
+    if (text === input) return;
+    if (!isProtectedTextNode(from.note)) {
+      publish(replaceNoteText(before, from.note.id, text, fn.format), before, 'save');
+      return;
+    }
+    const session = unlockedRef.current.get(from.note.id);
+    const api = cryptoApi.current;
+    if (!session || !api) return;
+    let next = before;
+    try {
+      next = replaceProtectedPayload(before, from.note.id, api.reseal(from.note.protection, session.key, text));
+    } catch {
+      // Reported below, together with a result that is too long to protect.
+    }
+    if (next === before) {
+      setNotice({ text: 'The note could not be saved. The previous protected copy is unchanged.', source: 'save' });
+      return;
+    }
+    session.text = text;
+    publish(dressNote(next, from.note.id, fn.format, text), before, 'save');
+  }
+
   function linkSelection(): boolean {
     if (blockedRef.current || editingRef.current) return false;
     const ids = selectedRef.current;
@@ -1132,6 +1191,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
     link: linkSelection,
     edit: editSelection,
     copyContents,
+    alchemy: openAlchemy,
   });
   commands.current = {
     undo: () => restoreHistory('undo'),
@@ -1142,6 +1202,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
     link: linkSelection,
     edit: editSelection,
     copyContents,
+    alchemy: openAlchemy,
   };
 
   useEffect(() => {
@@ -1252,6 +1313,11 @@ function BoardSurface({ session }: { session: SessionProps }) {
       })) {
         event.preventDefault();
         commands.current.copyContents();
+        return;
+      }
+      if (!plainBlocked && alchemyKey(event.key, selectedRef.current.length)) {
+        event.preventDefault();
+        commands.current.alchemy();
         return;
       }
       if (!plainBlocked && event.key === 'Enter') {
@@ -1944,6 +2010,17 @@ function BoardSurface({ session }: { session: SessionProps }) {
     }
   }
 
+  /** Moves the camera only when part of the node is off screen. */
+  function bringIntoView(id: string) {
+    const node = boardRef.current.nodes.find((entry) => entry.id === id);
+    const pane = document.querySelector('.react-flow')?.getBoundingClientRect();
+    if (!node || !pane) return;
+    const bounds = worldBounds(boardRef.current.nodes, node);
+    const start = flowRef.current.flowToScreenPosition({ x: bounds.x, y: bounds.y });
+    const end = flowRef.current.flowToScreenPosition({ x: bounds.x + bounds.width, y: bounds.y + bounds.height });
+    if (start.x < pane.left || start.y < pane.top || end.x > pane.right || end.y > pane.bottom) frameNode(id);
+  }
+
   function jumpToNode(id: string) {
     frameNode(id);
     replaceSelection([id]);
@@ -2046,6 +2123,12 @@ function BoardSurface({ session }: { session: SessionProps }) {
       if (window.canvas === api) delete window.canvas;
     };
   }, []);
+  const alchemySource = alchemyId ? ingredientOf([alchemyId]) : null;
+  const ingredient = alchemySource && !('reason' in alchemySource) && !readOnly ? alchemySource : null;
+  // The note can be deleted or locked while its panel is open.
+  useEffect(() => {
+    if (alchemyId && !ingredient) setAlchemyId(null);
+  }, [alchemyId, ingredient]);
   const aiAccess = useAiAccess(() => automationApi.current, browserStorage(), readOnly);
 
   const projectedNodes = useMemo(() => {
@@ -3003,6 +3086,9 @@ function BoardSurface({ session }: { session: SessionProps }) {
             onJump={jumpToNode}
             onClose={closeSearch}
           />
+        ) : null}
+        {ingredient ? (
+          <AlchemyPanel source={ingredient} onUse={applyAlchemy} onClose={() => setAlchemyId(null)} link={alchemyLink} onLink={setAlchemyLink} />
         ) : null}
         {!searchOpen && xrayLens ? (
           <XrayStatusChip query={searchQuery} count={xrayScene.matchCount} onEdit={() => setSearchOpen(true)} onExit={() => setXrayEnabled(false)} />

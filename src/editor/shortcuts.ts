@@ -49,6 +49,11 @@ export function collapseSelectionKey(key: string, selectedCount: number): boolea
   return key.toLowerCase() === 'u' && selectedCount === 1;
 }
 
+/** Opens the functions that change the text of the selected note. */
+export function alchemyKey(key: string, selectedCount: number): boolean {
+  return key.toLowerCase() === 'f' && selectedCount > 0;
+}
+
 /** Cmd+C copies nodes. Shift+C copies what is inside one. */
 export function copyContentsKey(key: string, shift: boolean, selectedCount: number): boolean {
   return shift && key.toLowerCase() === 'c' && selectedCount > 0;

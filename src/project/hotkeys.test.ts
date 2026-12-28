@@ -5,7 +5,7 @@ const listed = HOTKEY_GROUPS.flatMap((group) => group.items.flatMap((item) => it
 
 describe('keyboard shortcut list', () => {
   test('lists each shortcut the board handles', () => {
-    for (const combo of ['mod+K', 'P', 'E', 'Space', 'Esc', 'G', 'Z', '[', ']', 'U', 'Enter', 'L', 'Shift+C', 'mod+C', 'mod+V', 'mod+D', 'mod+G', 'mod+Shift+G', 'Delete', 'mod+Z', 'mod+Shift+Z', 'mod+F']) {
+    for (const combo of ['mod+K', 'P', 'E', 'Space', 'Esc', 'G', 'Z', '[', ']', 'U', 'F', 'Enter', 'Shift+Enter', 'L', 'Shift+C', 'mod+C', 'mod+V', 'mod+D', 'mod+G', 'mod+Shift+G', 'Delete', 'mod+Z', 'mod+Shift+Z', 'mod+F']) {
       expect(listed).toContain(combo);
     }
   });
