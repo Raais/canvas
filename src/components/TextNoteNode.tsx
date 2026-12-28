@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type PointerEvent, type RefObject } from 'react';
-import { Handle, NodeResizer, NodeToolbar, Position, useInternalNode, useViewport, type Node, type NodeProps } from '@xyflow/react';
+import { Handle, NodeResizer, NodeToolbar, Position, type Node, type NodeProps } from '@xyflow/react';
 import { Bold, Code2, FileText, Highlighter, Italic, Link2, ListTodo, Lock, LockOpen, Palette, SquareStack, Strikethrough, Type, Unlink } from 'lucide-react';
 import { useBoardActions } from './board-context';
 import { HANDLE_SIDES, visualHandleTransform } from '../editor/handles';
@@ -7,6 +7,7 @@ import { isFinalUnmount } from '../editor/cull-edit';
 import { highlightCode, resolveHighlightLanguage } from '../domain/highlight';
 import { toggleBold, toggleHighlight, toggleItalic, toggleStrike } from '../domain/markdown';
 import { MarkdownView } from './MarkdownView';
+import { useToolbarSide } from './use-toolbar-side';
 import { NodeDateLabel } from './NodeDateLabel';
 import { TEXT_MIN_WIDTH, TEXT_RESIZE_MIN_HEIGHT, type BackgroundTone, type CodeLanguage, type TextTone } from '../domain/types';
 
@@ -99,10 +100,7 @@ function NoteChrome({
 }) {
   const actions = useBoardActions();
   const [menu, setMenu] = useState<'background' | 'text' | null>(null);
-  const internal = useInternalNode(id);
-  const viewport = useViewport();
-  const screenTop = (internal?.internals.positionAbsolute.y ?? 0) * viewport.zoom + viewport.y;
-  const position = screenTop < 56 ? Position.Bottom : Position.Top;
+  const position = useToolbarSide(id, true);
   const editingMarkdown = data.editing && data.presentation === 'markdown';
 
   function holdSelection(event: PointerEvent) {
@@ -295,7 +293,7 @@ function TextNoteNodeComponent({ id, data, selected }: NodeProps<Node<TextNodeDa
   }, [data.editing, id]);
 
   return (
-    <article className={`text-note ${tone}${selected ? ' is-selected' : ''}${data.mirror ? ' is-mirror' : ''}${zoomLocked ? ' nowheel' : ''}`} onDoubleClick={() => actions.beginEditing(id)}>
+    <article className={`text-note ${tone}${selected ? ' is-selected' : ''}${data.mirror ? ' is-mirror' : ''}${overflowY ? ' has-overflow' : ''}${zoomLocked ? ' nowheel' : ''}`} onDoubleClick={() => actions.beginEditing(id)}>
       <NodeResizer isVisible={selected} minWidth={TEXT_MIN_WIDTH} minHeight={TEXT_RESIZE_MIN_HEIGHT} />
       {showChrome ? <NoteChrome id={id} data={data} editorRef={editorRef} hasSelection={hasSelection} onSelection={setHasSelection} /> : null}
       {HANDLE_SIDES.map((side) => (

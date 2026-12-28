@@ -1,4 +1,4 @@
-import { NodeResizer, NodeToolbar, Position, useInternalNode, useViewport, type Node, type NodeProps } from '@xyflow/react';
+import { NodeResizer, NodeToolbar, type Node, type NodeProps } from '@xyflow/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { FlipHorizontal, FlipVertical, RotateCw } from 'lucide-react';
 import {
@@ -14,6 +14,7 @@ import {
 import type { ImageDisplayMode } from '../domain/types';
 import { useBoardActions } from './board-context';
 import { PortHandles } from './PortHandles';
+import { useToolbarSide } from './use-toolbar-side';
 import { NodeDateLabel } from './NodeDateLabel';
 import { placeRotationPanel } from './rotation-placement';
 
@@ -129,10 +130,7 @@ export function ImageNoteNode({ id, data, selected, width, height }: NodeProps<I
     .filter(Boolean)
     .join(' ');
 
-  const internal = useInternalNode(id);
-  const viewport = useViewport();
-  const screenTop = (internal?.internals.positionAbsolute.y ?? 0) * viewport.zoom + viewport.y;
-  const toolbarPosition = screenTop < 56 ? Position.Bottom : Position.Top;
+  const toolbarPosition = useToolbarSide(id, selected);
   const showImage = Boolean(data.src) && !failed;
   const angle = drag?.active ? drag.preview : data.rotation;
   const frameWidth = width && width > 0 ? width : 1;

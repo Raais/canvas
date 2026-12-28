@@ -1,11 +1,14 @@
 import { useReactFlow } from '@xyflow/react';
 import {
   Bookmark,
+  Check,
+  CircleDashed,
   Eraser,
   Frame,
   FilePlus2,
   Globe,
   Image as ImageIcon,
+  LoaderCircle,
   Mic,
   Moon,
   MousePointer2,
@@ -13,6 +16,7 @@ import {
   Redo2,
   StickyNote,
   Sun,
+  TriangleAlert,
   Undo2,
   Ungroup,
   ZoomIn,
@@ -20,6 +24,7 @@ import {
   Group,
   Scan,
   Search,
+  type LucideIcon,
 } from 'lucide-react';
 import { useRef, type ReactNode } from 'react';
 import { DRAWING_COLORS } from '../domain/drawing';
@@ -35,6 +40,13 @@ const STATUS_LABEL: Record<SaveStatus, string> = {
   saved: 'Saved',
   unsaved: 'Unsaved',
   error: 'Save failed',
+};
+
+const STATUS_ICON: Record<SaveStatus, LucideIcon> = {
+  saving: LoaderCircle,
+  saved: Check,
+  unsaved: CircleDashed,
+  error: TriangleAlert,
 };
 
 type ToolbarProps = {
@@ -105,6 +117,7 @@ export function Toolbar({
   const fileRef = useRef<HTMLInputElement>(null);
   const attachmentRef = useRef<HTMLInputElement>(null);
   const { zoomIn, zoomOut, fitView, getViewport } = useReactFlow();
+  const StatusIcon = STATUS_ICON[status];
 
   function settle(action: () => Promise<boolean>) {
     void action().then(() => onViewport(getViewport()));
@@ -209,8 +222,9 @@ export function Toolbar({
       </div>
       <div className="chrome chrome-status">
         <div className="toolbar-group">
-          <span className={status === 'error' ? 'status is-error' : 'status'} role="status" aria-live="polite">
-            {STATUS_LABEL[status]}
+          <span className={`status is-${status}`} role="status" aria-live="polite" title={STATUS_LABEL[status]}>
+            <StatusIcon size={17} strokeWidth={1.75} aria-hidden="true" />
+            <span className={status === 'error' ? undefined : 'sr-only'}>{STATUS_LABEL[status]}</span>
           </span>
           <button
             type="button"

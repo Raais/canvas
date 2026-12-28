@@ -1,9 +1,10 @@
-import { NodeResizer, NodeToolbar, Position, useInternalNode, useViewport, type Node, type NodeProps } from '@xyflow/react';
+import { NodeResizer, NodeToolbar, type Node, type NodeProps } from '@xyflow/react';
 import { Palette } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { BackgroundTone } from '../domain/types';
 import { useBoardActions } from './board-context';
 import { PortHandles } from './PortHandles';
+import { useToolbarSide } from './use-toolbar-side';
 
 const GROUP_TONES: Array<BackgroundTone | 'default'> = ['default', 'slate', 'sage', 'sand', 'rose'];
 
@@ -21,10 +22,7 @@ export function GroupNode({ id, data, selected }: NodeProps<GroupFlowNode>) {
   const [editing, setEditing] = useState(false);
   const [tonesOpen, setTonesOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const internal = useInternalNode(id);
-  const viewport = useViewport();
-  const screenTop = (internal?.internals.positionAbsolute.y ?? 0) * viewport.zoom + viewport.y;
-  const toolbarPosition = screenTop < 56 ? Position.Bottom : Position.Top;
+  const toolbarPosition = useToolbarSide(id, selected);
 
   useEffect(() => {
     if (!editing) return;

@@ -32,7 +32,8 @@ export function RelationshipEdge({
 }: EdgeProps) {
   const data = rawData as RelationshipData | undefined;
   const actions = useBoardActions();
-  const zoom = useStore((state) => state.transform[2]);
+  const labeled = Boolean(data?.label);
+  const zoom = useStore((state) => (labeled ? state.transform[2] : 1));
   const [path, labelX, labelY] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(data?.label ?? '');

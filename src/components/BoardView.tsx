@@ -60,6 +60,7 @@ import { gesturePhase, sameSelection } from '../editor/interaction';
 import { dragBodyUpdates, FLOW_MULTI_SELECTION_KEYS, FLOW_SELECTION_KEY, nextShiftHeld, relaxDrag, shouldRelaxDrag, syncDragLedger } from '../editor/pulling';
 import { collapseSelectionKey, eraserToolKey, penToolKey, plainShortcutBlocked, searchShortcut, zoomOutKey, zoomSelectionKey } from '../editor/shortcuts';
 import { decideEscape } from '../editor/xray-escape';
+import { createZoomStyle } from '../editor/zoom-style';
 import { connectNodes, deleteEdges, hasUndirectedLink } from '../domain/graph';
 import { cameraDuration, farthestZoom, frameViewport, noteJumpZoom } from '../domain/camera';
 import { setEdgeLabel, setEdgeStyle } from '../domain/relationships';
@@ -352,6 +353,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
   const exportHold = useRef<{ board: Board; assets: AssetRecord[]; unsaved: boolean; key: string } | null>(null);
   const pasteRepeat = useRef({ key: '', count: 0 });
   const boardEl = useRef<HTMLDivElement>(null);
+  const [zoomStyle] = useState(() => createZoomStyle(() => boardEl.current));
   const nodeProjection = useRef(createNodeProjection());
   const edgeProjection = useRef(createEdgeProjection());
   const xrayPresentation = useRef(createXrayPresentation<CanvasFlowNode, Edge>());
@@ -847,9 +849,12 @@ function BoardSurface({ session }: { session: SessionProps }) {
 
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = board.appearance;
-    const zoom = boardRef.current.viewport.zoom || 1;
-    boardEl.current?.style.setProperty('--handle-scale', String(1 / zoom));
   }, [board.appearance]);
+
+  useLayoutEffect(() => {
+    zoomStyle.settle(boardRef.current.viewport.zoom || 1);
+    return () => zoomStyle.dispose();
+  }, [zoomStyle]);
 
   useEffect(() => {
     const onCopy = (event: ClipboardEvent) => {
@@ -2296,7 +2301,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
     setConfirming(null);
     setProjectOpen(false);
     flowRef.current.setViewport(nextBoard.viewport);
-    boardEl.current?.style.setProperty('--handle-scale', String(1 / (nextBoard.viewport.zoom || 1)));
+    zoomStyle.settle(nextBoard.viewport.zoom || 1);
   }
 
   async function stageImport(file: File) {
@@ -2450,9 +2455,8 @@ function BoardSurface({ session }: { session: SessionProps }) {
     return handlers.current.onBeforeDelete(params.nodes, params.edges);
   }, []);
   const onMoveStable = useCallback((_: unknown, viewport: Viewport) => {
-    const zoom = viewport.zoom || 1;
-    boardEl.current?.style.setProperty('--handle-scale', String(1 / zoom));
-  }, []);
+    zoomStyle.move(viewport.zoom || 1);
+  }, [zoomStyle]);
   const onPointerMoveStable = useCallback((event: ReactPointerEvent) => {
     const next = nextShiftHeld(shiftRef.current, { pointer: event.shiftKey });
     const changed = next !== shiftRef.current;

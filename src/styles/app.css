@@ -401,8 +401,20 @@ button:focus-visible, .title-input:focus-visible, select:focus-visible {
 }
 
 .file-input { display: none; }
-.status { padding: 6px 8px; color: var(--muted); font-size: 13px; }
-.status.is-error { color: var(--danger); }
+.status {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 34px;
+  height: 34px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.status.is-saving svg { animation: status-spin 900ms linear infinite; }
+@keyframes status-spin { to { transform: rotate(360deg); } }
+.status.is-error { padding: 0 8px; color: var(--danger); }
 
 .banner {
   position: absolute;
@@ -888,6 +900,13 @@ button:focus-visible, .title-input:focus-visible, select:focus-visible {
 }
 
 .text-body { overflow: auto; }
+
+/* Zoomed far out, every scrollable note costs Chrome its own graphics layer, which makes panning slow.
+   Only the selected note under the pointer can scroll there. The gutter keeps the text from re-wrapping. */
+[data-far] .text-note.has-overflow:not(.is-selected:hover) :is(.text-body, .markdown-body, .code-body) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
 
 .text-body::-webkit-scrollbar,
 .text-note textarea::-webkit-scrollbar,
@@ -1740,6 +1759,7 @@ html[data-theme='light'] .pdf-stage { background: #d7d2cb; }
 
 @media (prefers-reduced-motion: reduce) {
   .chrome button, .rail button, .project-panel, .banner { transition: none; }
+  .status.is-saving svg { animation: none; }
   .react-flow__node.xray-match,
   .react-flow__node.xray-context,
   .react-flow__node.xray-structure,
