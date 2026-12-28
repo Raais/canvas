@@ -42,6 +42,11 @@ export function collapseSelectionKey(key: string, selectedCount: number): boolea
   return key.toLowerCase() === 'u' && selectedCount === 1;
 }
 
+/** Cmd+C copies nodes. Shift+C copies what is inside one. */
+export function copyContentsKey(key: string, shift: boolean, selectedCount: number): boolean {
+  return shift && key.toLowerCase() === 'c' && selectedCount > 0;
+}
+
 export function canLinkSelection(count: number, alreadyLinked: boolean): boolean {
   return count === 2 && !alreadyLinked;
 }

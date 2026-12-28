@@ -58,9 +58,10 @@ import { facingHandles, isContentNode, normalizeRect, worldTopLeft } from '../do
 import { toggleTaskAt } from '../domain/markdown';
 import { gesturePhase, sameSelection } from '../editor/interaction';
 import { dragBodyUpdates, FLOW_MULTI_SELECTION_KEYS, FLOW_SELECTION_KEY, nextShiftHeld, relaxDrag, shouldRelaxDrag, syncDragLedger } from '../editor/pulling';
-import { collapseSelectionKey, eraserToolKey, penToolKey, plainShortcutBlocked, searchShortcut, zoomOutKey, zoomSelectionKey } from '../editor/shortcuts';
+import { collapseSelectionKey, copyContentsKey, eraserToolKey, penToolKey, plainShortcutBlocked, searchShortcut, zoomOutKey, zoomSelectionKey } from '../editor/shortcuts';
 import { decideEscape } from '../editor/xray-escape';
 import { createZoomStyle } from '../editor/zoom-style';
+import { planCopy, writeImage } from '../editor/copy-contents';
 import { connectNodes, deleteEdges, hasUndirectedLink } from '../domain/graph';
 import { cameraDuration, farthestZoom, frameViewport, noteJumpZoom } from '../domain/camera';
 import { setEdgeLabel, setEdgeStyle } from '../domain/relationships';
@@ -151,6 +152,7 @@ import { nextOwnedSession, textCleanupAction, type OwnedSession } from '../edito
 import { pendingRotationBlocksReplacement } from '../domain/image-rotation';
 import { PasswordDialog } from './PasswordDialog';
 import { ProjectMenu } from './ProjectMenu';
+import { ShortcutsOverlay } from './ShortcutsOverlay';
 
 const PdfViewer = lazy(() => import('./PdfViewer').then((module) => ({ default: module.PdfViewer })));
 const DitherAtlasLayer = lazy(() => import('../backgrounds/DitherAtlasLayer'));
@@ -238,6 +240,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
   const inkGestureRef = useRef(false);
   const [draft, setDraft] = useState<Rect | null>(null);
   const [projectOpen, setProjectOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [usage, setUsage] = useState<LogicalUsage | null>(null);
   const [estimate, setEstimate] = useState<{ usage?: number; quota?: number } | null>(null);
   const [persisted, setPersisted] = useState<boolean | null>(null);
@@ -348,7 +351,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
   confirmingRef.current = confirming !== null;
   const writerRef = useRef(false);
   const overlayRef = useRef(false);
-  overlayRef.current = projectOpen || confirming !== null || searchOpen || viewsOpen || passwordPrompt !== null || voiceOpen || suitcaseId !== null || pdfNodeId !== null;
+  overlayRef.current = projectOpen || shortcutsOpen || confirming !== null || searchOpen || viewsOpen || passwordPrompt !== null || voiceOpen || suitcaseId !== null || pdfNodeId !== null;
   const foreignRef = useRef(false);
   const exportHold = useRef<{ board: Board; assets: AssetRecord[]; unsaved: boolean; key: string } | null>(null);
   const pasteRepeat = useRef({ key: '', count: 0 });
@@ -974,6 +977,27 @@ function BoardSurface({ session }: { session: SessionProps }) {
     setUrlEpoch((value) => value + 1);
   }
 
+  function copyContents() {
+    const say = (text: string) => setNotice({ text, source: 'ingest', ephemeral: true });
+    const plan = planCopy(boardRef.current, selectedRef.current, (id) => unlockedRef.current.get(id)?.text);
+    if (plan.kind === 'none') {
+      say(plan.reason);
+      return;
+    }
+    let written: Promise<void>;
+    if (plan.kind === 'text') {
+      written = navigator.clipboard.writeText(plan.text);
+    } else {
+      const asset = plan.node.source.type === 'embedded' ? libraryRef.current.get(plan.node.source.assetId) : undefined;
+      if (!asset) {
+        say('The file for this image is missing.');
+        return;
+      }
+      written = writeImage(asset.blob);
+    }
+    written.then(() => say(plan.done), () => say('The browser could not copy that.'));
+  }
+
   function linkSelection(): boolean {
     if (blockedRef.current || editingRef.current) return false;
     const ids = selectedRef.current;
@@ -1072,6 +1096,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
     duplicate: duplicateSelected,
     link: linkSelection,
     edit: editSelection,
+    copyContents,
   });
   commands.current = {
     undo: () => restoreHistory('undo'),
@@ -1081,6 +1106,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
     duplicate: duplicateSelected,
     link: linkSelection,
     edit: editSelection,
+    copyContents,
   };
 
   useEffect(() => {
@@ -1173,6 +1199,24 @@ function BoardSurface({ session }: { session: SessionProps }) {
       }
       if (!plainBlocked && (event.key === 'l' || event.key === 'L')) {
         if (commands.current.link()) event.preventDefault();
+        return;
+      }
+      if (copyContentsKey(event.key, event.shiftKey, selectedRef.current.length) && !plainShortcutBlocked({
+        defaultPrevented: event.defaultPrevented,
+        composing: event.isComposing,
+        repeat: event.repeat,
+        meta: event.metaKey,
+        ctrl: event.ctrlKey,
+        alt: event.altKey,
+        shift: false,
+        tag: element?.tagName ?? null,
+        editable: element?.isContentEditable ?? false,
+        inOverlay: overlayRef.current || edgeEditorRef.current || Boolean(element?.closest('[role="dialog"], [role="alertdialog"], [role="menu"]')),
+        editing: editingRef.current !== null,
+        blocked: false,
+      })) {
+        event.preventDefault();
+        commands.current.copyContents();
         return;
       }
       if (!plainBlocked && event.key === 'Enter') {
@@ -2651,6 +2695,10 @@ function BoardSurface({ session }: { session: SessionProps }) {
                 replaceBoard(next);
                 queue.schedule(300);
               }}
+              onShortcuts={() => {
+                setProjectOpen(false);
+                setShortcutsOpen(true);
+              }}
               onToggle={() => {
                 setProjectOpen((open) => {
                   const next = !open;
@@ -2877,6 +2925,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
         {!searchOpen && xrayLens ? (
           <XrayStatusChip query={searchQuery} count={xrayScene.matchCount} onEdit={() => setSearchOpen(true)} onExit={() => setXrayEnabled(false)} />
         ) : null}
+        {shortcutsOpen ? <ShortcutsOverlay onClose={() => setShortcutsOpen(false)} /> : null}
         {viewsOpen && !chromeHidden ? (
           <SavedViewsPanel
             views={board.savedViews}

@@ -27,6 +27,7 @@ type ProjectMenuProps = {
   onTuneContours: () => void;
   onUpgrade: () => void;
   onToggle: () => void;
+  onShortcuts: () => void;
   onExport: () => void;
   onExportNew: () => void;
   onImport: (file: File) => void;
@@ -55,6 +56,7 @@ export function ProjectMenu({
   onTuneContours,
   onUpgrade,
   onToggle,
+  onShortcuts,
   onExport,
   onExportNew,
   onImport,
@@ -139,6 +141,9 @@ export function ProjectMenu({
           </section>
           <div className="project-divider" />
           {aiAccess}
+          <button type="button" className="shortcuts-button" onClick={onShortcuts}>
+            Keyboard shortcuts
+          </button>
           <div className="project-divider" />
           <div className="project-actions">
             <p className="menu-label">Project actions</p>
