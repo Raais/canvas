@@ -54,6 +54,7 @@ export function headlessCanvas(start: Board = createEmptyBoard()) {
       state.board = next;
     },
     noteHeight: estimateNoteHeight,
+    picture: async (_node, limit) => ({ mimeType: 'image/jpeg', data: 'AAAA', width: limit, height: limit }),
   };
   return { state, api: createCanvasApi(host, 'test') };
 }

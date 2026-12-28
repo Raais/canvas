@@ -33,7 +33,7 @@ export function describeNode(board: Board, node: BoardNode, textLimit: number): 
     case 'website':
       return { ...base, url: node.url, title: node.title };
     case 'image':
-      return { ...base, mode: node.mode, rotation: node.rotation ?? 0, ...(node.source.type === 'external' ? { url: node.source.url } : {}) };
+      return { ...base, mode: node.mode, rotation: node.rotation ?? 0, ...(node.flipX ? { flipX: true } : {}), ...(node.flipY ? { flipY: true } : {}), ...(node.source.type === 'external' ? { url: node.source.url } : {}) };
     case 'file':
     case 'suitcase':
       return { ...base, filename: node.filename };

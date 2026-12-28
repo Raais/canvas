@@ -2,15 +2,16 @@ import { parseBoard } from '../domain/board';
 import { frameViewport } from '../domain/camera';
 import { boundsOfNodes, findNode, worldBounds } from '../domain/geometry';
 import { textEditTarget } from '../domain/mirrors';
-import { MAX_ZOOM, MIN_ZOOM, type Board, type Rect, type Viewport } from '../domain/types';
+import { MAX_ZOOM, MIN_ZOOM, type Board, type ImageNode, type Rect, type Viewport } from '../domain/types';
 import { arrangeNodes, ARRANGE_FIELDS } from './arrange';
 import { changesBetween, warningsFor } from './checks';
 import { applyCommands, commandGuide } from './commands';
 import { DEFAULT_TEXT_LIMIT, describeLink, describeNode } from './describe';
 import { buildDiagram, DIAGRAM_FIELDS, DIAGRAM_LINK_FIELDS, DIAGRAM_NOTE_FIELDS } from './diagram';
-import { describeFields, isRecord } from './fields';
+import { describeFields, isRecord, readFields, type Fields } from './fields';
 import { FIND_FIELDS, findOnBoard } from './find';
 import { loadLayout, type Dagre, type MeasureNote } from './layout';
+import type { Picture } from './picture';
 
 /** What the live board lends to automation. BoardView keeps undo, saving and the write lock. */
 export type CanvasHost = {
@@ -28,7 +29,14 @@ export type CanvasHost = {
   undo(): void;
   redo(): void;
   noteHeight: MeasureNote;
+  /** A copy of an image stored on the board. Null when its bytes are missing. */
+  picture(node: ImageNode, limit: number): Promise<Picture | null>;
 };
+
+export const VIEW_IMAGE_FIELDS = {
+  id: { type: 'id', about: 'Image node.' },
+  maxSize: { type: 'number', about: 'Longest side of the copy in pixels. Default: 1280. Use more only for small print.', min: 64, max: 2048, optional: true },
+} as const satisfies Fields;
 
 export type Reply = { ok: true; [key: string]: unknown } | { ok: false; error: string; [key: string]: unknown };
 
@@ -40,6 +48,8 @@ export type CanvasApi = {
   getBoard(options?: unknown): Reply;
   /** Searches by text, links, group, kind or area. With no filter it returns an outline. */
   find(query?: unknown): Reply;
+  /** Returns the picture as base64 in `image.data`. */
+  viewImage(request: unknown): Promise<Reply>;
   apply(batch: unknown, options?: unknown): Reply;
   createDiagram(diagram: unknown, options?: unknown): Promise<Reply>;
   arrange(arrangement: unknown, options?: unknown): Promise<Reply>;
@@ -161,6 +171,24 @@ export function createCanvasApi(host: CanvasHost, session: string = crypto.rando
       return { ok: true, version: version(), camera: describeCamera(host.viewport(), host.pane()), selection: [...host.selection()], ...found };
     },
 
+    async viewImage(request) {
+      const read = readFields(VIEW_IMAGE_FIELDS, request);
+      if ('error' in read) return { ok: false, error: read.error };
+      const { id, maxSize = 1280 } = read.values;
+      const node = findNode(host.board(), id);
+      if (node?.kind !== 'image') return { ok: false, error: `${id} is not an image on this board. Call find with kind "image" to list them.` };
+      if (node.source.type === 'external') {
+        return { ok: false, error: 'This image is a link to another website, so canvas has no copy of it. Its address is in url.', url: node.source.url };
+      }
+      try {
+        const image = await host.picture(node, maxSize);
+        if (!image) return { ok: false, error: 'The file for this image is missing from the board.' };
+        return { ok: true, id, originalWidth: node.intrinsicWidth, originalHeight: node.intrinsicHeight, image };
+      } catch {
+        return { ok: false, error: 'canvas could not read this image.' };
+      }
+    },
+
     apply(batch, options) {
       const stop = blocked(options);
       if (stop) return stop;
@@ -228,6 +256,8 @@ function guide(): string {
     ...describeFields(DIAGRAM_LINK_FIELDS),
     'await canvas.arrange({ ... }): move existing nodes into a layout.',
     ...describeFields(ARRANGE_FIELDS),
+    'await canvas.viewImage({ ... }): get a copy of an image as base64.',
+    ...describeFields(VIEW_IMAGE_FIELDS),
     'canvas.getBoard({ ids, textLimit }), canvas.setCamera({ x, y, zoom } or { ids } or { fit: "all" }), canvas.select([ids]), canvas.undo(), canvas.redo()',
     'canvas.apply([{ command: "...", ... }]): run these commands as one undo step.',
     '',
@@ -246,6 +276,8 @@ export async function callCanvas(api: CanvasApi, method: unknown, params: unknow
       return api.getBoard(input);
     case 'find':
       return api.find(input);
+    case 'view_image':
+      return api.viewImage(input);
     case 'apply':
       return typeof version === 'string' ? api.apply(input.commands, { version }) : NEEDS_VERSION;
     case 'create_diagram':

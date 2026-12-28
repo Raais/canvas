@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { parseBoard, updateText } from '../domain/board';
 import { worldBounds } from '../domain/geometry';
-import type { Board, Rect } from '../domain/types';
+import type { Board, ImageNode, Rect } from '../domain/types';
 import { callCanvas, type CanvasApi, type Reply } from './canvas-api';
 import { headlessCanvas } from './headless';
 import { emptySpot } from './layout';
+import { pictureSize } from './picture';
 
 type Listed = { id: string; steps?: number; text?: string };
 
@@ -187,6 +188,31 @@ describe('arrange', () => {
     expect(JSON.stringify(stacked.warnings)).toContain('overlaps');
     expect((await api.arrange({ layout: 'beside', ids, of: refs.a, side: 'below' })).ok).toBe(false);
     expect((await api.arrange({ layout: 'align', ids })).ok).toBe(false);
+  });
+});
+
+describe('view_image', () => {
+  const image = (id: string, source: ImageNode['source']): ImageNode => ({ id, kind: 'image', x: 0, y: 0, width: 200, height: 100, mode: 'aspect', intrinsicWidth: 4000, intrinsicHeight: 2000, sizedFromImage: true, source });
+
+  test('returns stored images, and only the address of linked ones', async () => {
+    const { api, state, refs } = seeded([note('n', 'Note', 500, 0)]);
+    state.board = { ...state.board, nodes: [...state.board.nodes, image('in', { type: 'embedded', assetId: 'x' }), image('out', { type: 'external', url: 'https://example.com/a.png' })] };
+    const seen = must(await callCanvas(api, 'view_image', { id: 'in', maxSize: 300 }));
+    expect([seen.image, seen.originalWidth]).toEqual([{ mimeType: 'image/jpeg', data: 'AAAA', width: 300, height: 300 }, 4000]);
+    const linked = await callCanvas(api, 'view_image', { id: 'out' });
+    expect([linked.ok, linked.url]).toEqual([false, 'https://example.com/a.png']);
+    expect((await callCanvas(api, 'view_image', { id: refs.n })).ok).toBe(false);
+    expect((await callCanvas(api, 'view_image', { id: 'in', maxSize: 9000 })).ok).toBe(false);
+  });
+
+  test('copies fit the limit, turn with the image, and are never enlarged', () => {
+    const size = (width: number, height: number, degrees: number) => {
+      const made = pictureSize(width, height, degrees, 1000);
+      return [made.width, made.height];
+    };
+    expect(size(4000, 2000, 0)).toEqual([1000, 500]);
+    expect(size(4000, 2000, 90)).toEqual([500, 1000]);
+    expect(size(100, 50, 0)).toEqual([100, 50]);
   });
 });
 

@@ -95,7 +95,7 @@ A local AI app such as Codex can edit the open board through an MCP server that 
 
 3. Turn on AI access. Chrome may ask to let the page reach apps on this device.
 
-It starts off. The server listens only on `127.0.0.1` port 47821, accepts only the canvas page, and both sides must hold the key. The connected app can read note text and may send it to its AI provider. Password-protected notes are reported only as locked, even while they are open. An edit is refused if the board changed since the app last read it, or if it touches the note being typed in. A read-only tab cannot be edited.
+It starts off. The server listens only on `127.0.0.1` port 47821, accepts only the canvas page, and both sides must hold the key. The connected app can read note text and view images, and may send them to its AI provider. Password-protected notes are reported only as locked, even while they are open. An edit is refused if the board changed since the app last read it, or if it touches the note being typed in. A read-only tab cannot be edited.
 
 The app does not have to work out coordinates:
 
@@ -103,11 +103,13 @@ The app does not have to work out coordinates:
 - `create_diagram` takes notes and links. canvas sizes each note to its text and places the result in empty space.
 - `arrange` lays out existing nodes as a tree, row, column, or grid, lines them up, or places them beside another node.
 
+`view_image` gives the app a scaled-down copy of an image on the board. An image added as a web link returns only its address. PDFs, other files, voice notes, and drawings are described but not shown.
+
 After an edit, canvas warns about overlaps, cut-off text, and covered group names that the edit caused. It never moves anything to fix them, because an overlap can be intended. When an edit is refused because the board changed, the reply lists what changed. Layout uses [Dagre](https://github.com/dagrejs/dagre), which loads the first time it is needed.
 
-The same tools work in the browser console: `canvas.help()` lists them, then `canvas.find()`, `await canvas.createDiagram({...})`, `await canvas.arrange({...})`, `canvas.apply([...])`, and `canvas.setCamera({...})`. A new feature becomes available to both by adding one entry to `src/automation/commands.ts`. Adding images or files, voice notes, passwords, saved views, and imports are not available to AI yet.
+The same tools work in the browser console: `canvas.help()` lists them, then `canvas.find()`, `await canvas.createDiagram({...})`, `await canvas.arrange({...})`, `await canvas.viewImage({...})`, `canvas.apply([...])`, and `canvas.setCamera({...})`. A new feature becomes available to both by adding one entry to `src/automation/commands.ts`. Adding images or files, voice notes, passwords, saved views, and imports are not available to AI yet.
 
-`bun mcp/eval.ts --model <model>` gives a model ten small canvas tasks, with and without the three tools above, and reports how many it completed. It uses temporary boards in memory, the signed-in Codex account, and that account's quota.
+`bun mcp/eval.ts --model <model>` gives a model ten small canvas tasks, with and without `find`, `create_diagram`, and `arrange`, and reports how many it completed. It uses temporary boards in memory, the signed-in Codex account, and that account's quota.
 
 ## Install and offline
 

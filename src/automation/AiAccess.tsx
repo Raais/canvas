@@ -74,7 +74,7 @@ export function AiAccessSection({ access, readOnly }: { access: ReturnType<typeo
       >
         {copied === 'yes' ? 'Key copied' : copied === 'failed' ? 'Could not copy the key' : 'Copy key for the MCP server'}
       </button>
-      <p className="project-note">The connected app can read note text, except password-protected notes, and may send it to its AI provider.</p>
+      <p className="project-note">The connected app can read notes and view images, and may send them to its AI provider. It cannot read password-protected notes.</p>
     </section>
   );
 }

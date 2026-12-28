@@ -173,6 +173,7 @@ import { downloadBlob } from '../project/download';
 import { AiAccessSection, useAiAccess } from '../automation/AiAccess';
 import { createCanvasApi, type CanvasApi, type CanvasHost } from '../automation/canvas-api';
 import { measureNoteHeight } from '../automation/measure';
+import { renderPicture } from '../automation/picture';
 
 declare global {
   interface Window {
@@ -834,10 +835,14 @@ function BoardSurface({ session }: { session: SessionProps }) {
   const viewportCenterRef = useRef(viewportCenter);
   viewportCenterRef.current = viewportCenter;
 
-  useEffect(() => () => {
-    mountedRef.current = false;
-    optimizerRef.current?.dispose();
-    optimizerRef.current = null;
+  useEffect(() => {
+    // Development mounts twice, so the first cleanup must not leave this false.
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      optimizerRef.current?.dispose();
+      optimizerRef.current = null;
+    };
   }, []);
 
   useLayoutEffect(() => {
@@ -1897,6 +1902,11 @@ function BoardSurface({ session }: { session: SessionProps }) {
     undo: () => restoreHistory('undo'),
     redo: () => restoreHistory('redo'),
     noteHeight: measureNoteHeight,
+    async picture(node, limit) {
+      const asset = node.source.type === 'embedded' ? libraryRef.current.get(node.source.assetId) : undefined;
+      if (!asset) return null;
+      return renderPicture(asset.blob, node, limit, boardRef.current.appearance === 'light' ? '#f3f0ea' : '#14171b');
+    },
   };
   const automationRef = useRef(automationHost);
   automationRef.current = automationHost;
@@ -1915,6 +1925,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
       undo: () => automationRef.current.undo(),
       redo: () => automationRef.current.redo(),
       noteHeight: measureNoteHeight,
+      picture: (node, limit) => automationRef.current.picture(node, limit),
     });
     automationApi.current = api;
     window.canvas = api;

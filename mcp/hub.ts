@@ -9,7 +9,7 @@ type Result = { reply: Reply; lost: boolean };
 type Pending = { resolve: (result: Result) => void; timer: ReturnType<typeof setTimeout> };
 
 const CALL_TIMEOUT_MS = 15_000;
-const READS = ['get_board', 'find'];
+const READS = ['get_board', 'find', 'view_image'];
 const NOT_CONNECTED = 'No canvas tab is connected. Open canvas, then turn on Project → AI access. If it is already on, give it a few seconds and try again.';
 
 /**
