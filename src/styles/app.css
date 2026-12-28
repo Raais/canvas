@@ -956,6 +956,26 @@ button:focus-visible, .title-input:focus-visible, select:focus-visible {
   white-space: pre;
 }
 
+/* Live steps */
+.step-note { display: flex; flex-direction: column; background: color-mix(in srgb, var(--accent) 6%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 38%, var(--line)); }
+.step-note.has-failed { border-color: color-mix(in srgb, var(--danger) 60%, var(--line)); }
+.step-note .text-note-content { flex: 1; min-height: 0; height: auto; }
+.step-note .text-note-content[hidden] { display: none; }
+.step-note input[type='checkbox'] { pointer-events: none; }
+.step-head { display: flex; flex: 0 0 38px; align-items: center; gap: 6px; padding: 0 6px 0 14px; }
+.step-head strong { flex: 1; min-width: 0; overflow: hidden; color: var(--accent-ink); font-size: 12.5px; font-weight: 560; text-overflow: ellipsis; white-space: nowrap; }
+.step-tools { display: flex; flex: none; }
+.step-tools .icon-button { appearance: none; width: 26px; height: 26px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.step-tools .icon-button:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.step-tools .icon-button:disabled { opacity: 0.4; cursor: default; }
+.step-tools .icon-button:not([aria-expanded]) { display: none; }
+.step-note:hover .step-tools .icon-button, .step-note.is-selected .step-tools .icon-button, .step-note:focus-within .step-tools .icon-button { display: grid; }
+.step-option { flex: 0 0 30px; margin: 0 12px 8px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--text); font: 12.5px "Geist Mono", ui-monospace, "SF Mono", monospace; }
+.step-message { margin: 0; padding: 4px 14px 12px; color: var(--muted); font-size: 13px; }
+.step-message.is-error { color: var(--danger); overflow-wrap: anywhere; }
+.step-note :is(.text-body, .markdown-body, .code-body) { padding-top: 2px; }
+.step-cut { flex: none; margin: 0; padding: 4px 14px 8px; color: var(--muted); font-size: 11px; }
+
 .code-mark {
   position: absolute;
   top: 6px;
@@ -1199,6 +1219,9 @@ button:focus-visible, .title-input:focus-visible, select:focus-visible {
 .react-flow__edge:hover .react-flow__edge-path { stroke: var(--edge-hot); stroke-width: 1.7; }
 .react-flow__edge.selected .react-flow__edge-path,
 .react-flow__edge:focus .react-flow__edge-path { stroke: var(--accent-ink); stroke-width: 2; }
+.react-flow__edge.input-line .react-flow__edge-path { stroke: var(--accent); }
+.react-flow__edge.input-line.selected .react-flow__edge-path { stroke: var(--accent-ink); }
+.input-arrow { fill: var(--accent); }
 .react-flow__edge.relationship-dashed .react-flow__edge-path { stroke-dasharray: 7 6; }
 .react-flow__edge.relationship-string .react-flow__edge-path,
 .react-flow__edge.relationship-string.selected .react-flow__edge-path,
@@ -1396,6 +1419,8 @@ button:focus-visible, .title-input:focus-visible, select:focus-visible {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.alchemy-option { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.alchemy-option input { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius-control); background: transparent; color: var(--text); font: 12.5px "Geist Mono", ui-monospace, "SF Mono", monospace; }
 .alchemy-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 -8px; }
 .alchemy-actions button { appearance: none; border: 0; border-radius: var(--radius-control); background: transparent; padding: 6px 8px; color: var(--text); cursor: pointer; }
 .alchemy-actions button:hover:not(:disabled) { background: var(--pressed); }

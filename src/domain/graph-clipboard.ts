@@ -1,6 +1,6 @@
 import { countDrawings, excessDrawings } from './drawing';
 import { childrenOf, worldTopLeft } from './geometry';
-import { missingMirrorSource, MIRROR_PASTE_MESSAGE, mirrorFamilyLimit, rebindCopiedMirrors } from './mirrors';
+import { missingMirrorSource, MIRROR_PASTE_MESSAGE, mirrorFamilyLimit, rebindCopies } from './mirrors';
 import { SCHEMA_VERSION, type Board, type BoardEdge, type BoardNode, type Point } from './types';
 import { parseBoard, revise, withInsertedTimestamp } from './board';
 
@@ -107,7 +107,7 @@ export function pasteGraph(
   const idMap = new Map<string, string>();
   for (const id of ids) idMap.set(id, crypto.randomUUID());
   if (missingMirrorSource(board, decoded.nodes, idMap)) return { error: MIRROR_PASTE_MESSAGE };
-  const rebound = rebindCopiedMirrors(decoded.nodes, idMap);
+  const rebound = rebindCopies(decoded.nodes, idMap);
   if (mirrorFamilyLimit(board.nodes, rebound)) return { error: 'This note already has 200 mirrors.' };
   const topLevel = decoded.nodes.filter((node) => node.kind === 'group' || !node.parentId || !ids.has(node.parentId));
   let minX = Infinity;

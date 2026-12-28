@@ -5,6 +5,7 @@ import { finalizeCulledEdgeLabel, isFinalUnmount } from '../editor/cull-edit';
 import { nextLabelAction } from '../domain/relationships';
 import type { EdgeStyle } from '../domain/types';
 import { useBoardActions } from './board-context';
+import { InputEdge } from './InputEdge';
 
 type RelationshipData = {
   label?: string;
@@ -165,4 +166,4 @@ export function RelationshipEdge({
   );
 }
 
-export const edgeTypes = { relationship: RelationshipEdge };
+export const edgeTypes = { relationship: RelationshipEdge, input: InputEdge };

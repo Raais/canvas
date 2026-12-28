@@ -1,6 +1,9 @@
 import type { Edge } from '@xyflow/react';
 import { lookupEmbeddedByteSize } from '../domain/image-size';
-import { isContentNode } from '../domain/geometry';
+import { findFunction } from '../alchemy/functions';
+import type { StepResult, StepResults } from '../alchemy/run-steps';
+import { inputLines, isShrunk, stepName } from '../alchemy/steps';
+import { facingHandles, isContentNode } from '../domain/geometry';
 import { isPdfAttachment } from '../domain/pdf-preview';
 import { isProtectedTextNode } from '../domain/text-protection';
 import {
@@ -16,11 +19,12 @@ import type { FileFlowNode } from './FileNode';
 import type { GroupFlowNode } from './GroupNode';
 import type { ImageFlowNode } from './ImageNoteNode';
 import type { TextFlowNode } from './TextNoteNode';
+import type { StepFlowNode } from './StepNode';
 import type { SuitcaseFlowNode } from './SuitcaseNode';
 import type { VoiceFlowNode } from './VoiceNoteNode';
 import type { WebsiteFlowNode } from './WebsiteNode';
 
-export type CanvasFlowNode = TextFlowNode | ImageFlowNode | FileFlowNode | WebsiteFlowNode | DrawingFlowNode | VoiceFlowNode | SuitcaseFlowNode | GroupFlowNode;
+export type CanvasFlowNode = TextFlowNode | ImageFlowNode | FileFlowNode | WebsiteFlowNode | DrawingFlowNode | VoiceFlowNode | SuitcaseFlowNode | StepFlowNode | GroupFlowNode;
 
 export type NodeProjectionInput = {
   selected: ReadonlySet<string>;
@@ -29,6 +33,7 @@ export type NodeProjectionInput = {
   unlocked: ReadonlyMap<string, { text: string }>;
   registry: { get(id: string): string | null } | null;
   library: ReadonlyMap<string, AssetRecord>;
+  results?: StepResults;
 };
 
 type Extent = { right: number; bottom: number };
@@ -43,6 +48,7 @@ type NodeCacheEntry = {
   session: string;
   asset: string;
   extent: string;
+  result: StepResult | undefined;
   projected: CanvasFlowNode;
 };
 
@@ -70,12 +76,13 @@ export function createNodeProjection() {
         seen.add(node.id);
         const selected = input.selected.has(node.id);
         const editing = input.editingId === node.id;
-        const readOnly = node.kind === 'text' || node.kind === 'mirror' || node.kind === 'website' || node.kind === 'voice' ? input.readOnly : false;
+        const readOnly = node.kind === 'text' || node.kind === 'mirror' || node.kind === 'website' || node.kind === 'voice' || node.kind === 'step' ? input.readOnly : false;
         const source = node.kind === 'mirror' ? byId.get(node.sourceId) ?? null : null;
         const links = node.kind === 'text' ? mirrorCounts.get(node.id) ?? 0 : node.kind === 'mirror' ? mirrorCounts.get(node.sourceId) ?? 0 : 0;
         const session = sessionStamp(node, input.unlocked);
         const asset = assetStamp(node, input.registry, input.library);
         const extent = node.kind === 'group' ? (extents.get(node.id) ?? '') : '';
+        const result = node.kind === 'step' ? input.results?.get(node.id) : undefined;
         const previous = cache.get(node.id);
         if (
           previous &&
@@ -87,7 +94,8 @@ export function createNodeProjection() {
           previous.readOnly === readOnly &&
           previous.session === session &&
           previous.asset === asset &&
-          previous.extent === extent
+          previous.extent === extent &&
+          previous.result === result
         ) {
           projected.push(previous.projected);
           continue;
@@ -103,6 +111,7 @@ export function createNodeProjection() {
           session,
           asset,
           extent,
+          result,
           projected: next,
         });
         projected.push(next);
@@ -143,6 +152,27 @@ export function createEdgeProjection() {
         if (!seen.has(id)) cache.delete(id);
       }
       if (identical) return previous;
+      previous = next;
+      return next;
+    },
+  };
+}
+
+/** Draws the input of every step. The sides follow the nodes, because nothing about these lines is stored. */
+export function createInputProjection() {
+  let previous: Edge[] = [];
+  return {
+    project(nodes: readonly BoardNode[], selected: ReadonlySet<string>): Edge[] {
+      const old = new Map(previous.map((edge) => [edge.id, edge]));
+      const next = inputLines(nodes).map(({ id, sourceId, targetId }): Edge => {
+        const sides = facingHandles(nodes, sourceId, targetId);
+        const isSelected = selected.has(id);
+        const solo = selected.size === 1;
+        const known = old.get(id);
+        if (known && known.source === sourceId && known.sourceHandle === sides?.source && known.targetHandle === sides?.target && known.selected === isSelected && known.data?.solo === solo) return known;
+        return { id, type: 'input', source: sourceId, target: targetId, sourceHandle: sides?.source, targetHandle: sides?.target, selected: isSelected, interactionWidth: 18, className: 'input-line', data: { solo } };
+      });
+      if (next.length === previous.length && next.every((edge, index) => edge === previous[index])) return previous;
       previous = next;
       return next;
     },
@@ -358,6 +388,20 @@ function toFlowNode(
         missing: !asset,
         readOnly: input.readOnly,
         lastEditedAt: node.lastEditedAt,
+      },
+    };
+  }
+  if (node.kind === 'step') {
+    return {
+      ...base,
+      type: 'step',
+      data: {
+        name: stepName(node),
+        setting: findFunction(node.functionId)?.option,
+        option: node.option ?? '',
+        result: input.results?.get(node.id),
+        shrunk: isShrunk(node),
+        readOnly: input.readOnly,
       },
     };
   }

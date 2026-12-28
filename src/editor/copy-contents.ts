@@ -1,3 +1,4 @@
+import type { StepResults } from '../alchemy/run-steps';
 import { resolveMirrorSource } from '../domain/mirrors';
 import type { Board, ImageNode } from '../domain/types';
 
@@ -9,7 +10,7 @@ export type CopyPlan =
 const NOTHING_TO_COPY = 'Select one note, image or website to copy its contents.';
 
 /** What Shift+C puts on the clipboard: the contents of one node, not the node itself. */
-export function planCopy(board: Board, selected: readonly string[], unlockedText: (id: string) => string | undefined): CopyPlan {
+export function planCopy(board: Board, selected: readonly string[], unlockedText: (id: string) => string | undefined, steps?: StepResults): CopyPlan {
   const node = selected.length === 1 ? board.nodes.find((entry) => entry.id === selected[0]) : undefined;
   switch (node?.kind) {
     case 'image':
@@ -27,6 +28,11 @@ export function planCopy(board: Board, selected: readonly string[], unlockedText
     case 'mirror': {
       const source = resolveMirrorSource(board, node.id);
       return source ? copyNote(source.text) : { kind: 'none', reason: 'The original of this mirror is missing.' };
+    }
+    case 'step': {
+      const result = steps?.get(node.id);
+      if (!result?.ok) return { kind: 'none', reason: 'This step has no result yet.' };
+      return result.text ? { kind: 'text', text: result.text, done: 'Result copied.' } : { kind: 'none', reason: 'The result of this step is empty.' };
     }
     default:
       return { kind: 'none', reason: NOTHING_TO_COPY };

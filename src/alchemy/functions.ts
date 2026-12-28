@@ -1,4 +1,4 @@
-import { formatJson, minifyJson, readJson, sortJsonKeys } from './json';
+import { childOf, formatJson, minifyJson, readJson, readPath, sortJsonKeys } from './json';
 
 /** How a note should show the result. `keep` uses the format of the original note, `guess` looks at the result. */
 export type ResultFormat = 'keep' | 'plain' | 'json' | 'guess';
@@ -11,7 +11,11 @@ export type NoteFunction = {
   /** Other words people may search for. */
   words?: string;
   format: ResultFormat;
-  run: (text: string) => string | Promise<string>;
+  /** One more thing the function needs to know. */
+  option?: { label: string; placeholder: string };
+  /** False when it gives a different result every time, which does not suit a live step. */
+  live?: false;
+  run: (text: string, option: string) => string | Promise<string>;
 };
 
 export type Outcome = { ok: true; text: string } | { ok: false; error: string };
@@ -20,9 +24,9 @@ export type Outcome = { ok: true; text: string } | { ok: false; error: string };
 class InputError extends Error {}
 
 /** Runs one function. Bad input gives an error message instead of throwing. */
-export async function runFunction(fn: NoteFunction, text: string): Promise<Outcome> {
+export async function runFunction(fn: NoteFunction, text: string, option = ''): Promise<Outcome> {
   try {
-    return { ok: true, text: await fn.run(text) };
+    return { ok: true, text: await fn.run(text, option) };
   } catch (error) {
     if (error instanceof InputError) return { ok: false, error: error.message };
     return { ok: false, error: 'This function could not handle the text.' };
@@ -167,15 +171,30 @@ function decodeHtml(text: string): string {
 type JsonTree = ReturnType<typeof readJson>;
 
 /** Accepts JSON inside a ``` block, which is how it is often pasted. */
-const onJson = (write: (json: JsonTree) => string) => (text: string) => {
+const onJson = (write: (json: JsonTree, option: string) => string) => (text: string, option: string) => {
   const source = /^\s*```[^\n]*\n([\s\S]*?)\n?```\s*$/.exec(text)?.[1] ?? text;
   try {
-    return write(readJson(source));
+    return write(readJson(source), option);
   } catch (error) {
+    if (error instanceof InputError) throw error;
     if (error instanceof RangeError) throw new InputError('This JSON is nested too deeply.');
     throw new InputError(`This is not valid JSON. ${error instanceof Error ? error.message : ''}`.trim());
   }
 };
+
+/** Text comes out without its quotes, everything else as JSON. */
+function extractField(json: JsonTree, path: string): string {
+  if (!path.trim()) throw new InputError('Type which field to take, such as user.email or items[0].');
+  const parts = readPath(path);
+  if (!parts) throw new InputError('This path is not valid. Write it like user.email or items[0].name.');
+  let value = json;
+  parts.forEach((part, index) => {
+    const next = childOf(value, part);
+    if (next === undefined) throw new InputError(`There is no "${part}" in ${index === 0 ? 'this JSON' : parts.slice(0, index).join('.')}.`);
+    value = next;
+  });
+  return typeof value === 'string' && value.startsWith('"') ? (JSON.parse(value) as string) : formatJson(value);
+}
 
 // Other
 
@@ -226,7 +245,7 @@ export const NOTE_FUNCTIONS: readonly NoteFunction[] = [
   { id: 'sort', name: 'Sort lines A to Z', group: 'Lines', about: 'Numbers sort by value', words: 'order alphabetical ascending', format: 'keep', run: onLines((lines) => lines.sort(byName.compare)) },
   { id: 'sort-down', name: 'Sort lines Z to A', group: 'Lines', about: 'Numbers sort by value', words: 'order alphabetical descending', format: 'keep', run: onLines((lines) => lines.sort((a, b) => byName.compare(b, a))) },
   { id: 'reverse-lines', name: 'Reverse lines', group: 'Lines', about: 'Last line first', words: 'order flip', format: 'keep', run: onLines((lines) => lines.reverse()) },
-  { id: 'shuffle', name: 'Shuffle lines', group: 'Lines', about: 'Random order', words: 'randomize mix', format: 'keep', run: onLines(shuffle) },
+  { id: 'shuffle', name: 'Shuffle lines', group: 'Lines', about: 'Random order', words: 'randomize mix', format: 'keep', live: false, run: onLines(shuffle) },
   { id: 'dedupe', name: 'Remove duplicate lines', group: 'Lines', about: 'Keep the first of each', words: 'unique dedupe repeated', format: 'keep', run: onLines(withoutRepeats) },
   { id: 'no-empty', name: 'Remove empty lines', group: 'Lines', about: 'Delete lines without text', words: 'blank', format: 'keep', run: onLines((lines) => lines.filter((line) => line.trim())) },
   { id: 'trim-lines', name: 'Trim each line', group: 'Lines', about: 'Remove space before and after every line', words: 'strip whitespace indentation', format: 'keep', run: onLines((lines) => lines.map((line) => line.trim())) },
@@ -243,6 +262,7 @@ export const NOTE_FUNCTIONS: readonly NoteFunction[] = [
   { id: 'json-format', name: 'Format JSON', group: 'JSON', about: 'One value per line, indented', words: 'pretty beautify indent', format: 'json', run: onJson(formatJson) },
   { id: 'json-minify', name: 'Minify JSON', group: 'JSON', about: 'As short as possible', words: 'compact compress', format: 'json', run: onJson(minifyJson) },
   { id: 'json-sort', name: 'Sort JSON keys', group: 'JSON', about: 'Keys A to Z at every level', words: 'order alphabetical', format: 'json', run: onJson((json) => formatJson(sortJsonKeys(json))) },
+  { id: 'json-field', name: 'Extract field', group: 'JSON', about: 'Take one value out of JSON', words: 'path get pick value query', format: 'guess', option: { label: 'Field', placeholder: 'user.items[0].email' }, run: onJson(extractField) },
 
   { id: 'md5', name: 'MD5', group: 'Other', about: 'Checksum. Not safe for security', words: 'hash digest', format: 'plain', run: async (text) => (await import('./md5')).md5(toBytes(text)) },
   { id: 'sha1', name: 'SHA-1', group: 'Other', about: 'Checksum. Not safe for security', words: 'hash digest', format: 'plain', run: sha('SHA-1') },
@@ -251,6 +271,10 @@ export const NOTE_FUNCTIONS: readonly NoteFunction[] = [
   { id: 'jwt', name: 'Decode JWT', group: 'Other', about: 'Show what a token contains. Does not check its signature', words: 'token bearer', format: 'json', run: decodeJwt },
   { id: 'count', name: 'Count', group: 'Other', about: 'Characters, words, lines and bytes', words: 'length statistics', format: 'plain', run: count },
 ];
+
+export function findFunction(id: string): NoteFunction | undefined {
+  return NOTE_FUNCTIONS.find((fn) => fn.id === id);
+}
 
 const squash = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 const split = (text: string) => text.split(/\s+/).map(squash).filter(Boolean);

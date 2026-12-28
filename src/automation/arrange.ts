@@ -3,6 +3,7 @@ import { boundsOfNodes, childrenOf, findNode, isContentNode, worldBounds } from 
 import { expandGroup } from '../domain/groups';
 import type { Board, BoardNode, Point, Rect } from '../domain/types';
 import { readFields, type Failure, type Fields } from './fields';
+import { inputLines } from '../alchemy/steps';
 import { stepsFrom } from './find';
 import { DIRECTIONS, GAP, layoutGrid, layoutTree, linkSides, type Box, type Dagre, type Direction, type Line } from './layout';
 
@@ -92,7 +93,8 @@ export function arrangeNodes(board: Board, input: unknown, dagre: Dagre | null, 
       };
       const distance = treeRoot ? stepsFrom(board, [treeRoot]) : null;
       const lines: Line[] = [];
-      for (const edge of board.edges) {
+      const joined: { sourceId: string; targetId: string; label?: string }[] = [...board.edges, ...inputLines(board.nodes)];
+      for (const edge of joined) {
         const from = partOf(edge.sourceId);
         const to = partOf(edge.targetId);
         if (!from || !to || from === to) continue;

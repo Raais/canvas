@@ -141,7 +141,7 @@ describe('finding a function', () => {
 
   test('lists everything first and has no repeated ids', () => {
     expect(findFunctions(' ')).toHaveLength(NOTE_FUNCTIONS.length);
-    expect(NOTE_FUNCTIONS).toHaveLength(36);
+    expect(NOTE_FUNCTIONS).toHaveLength(37);
     expect(new Set(NOTE_FUNCTIONS.map((fn) => fn.id)).size).toBe(NOTE_FUNCTIONS.length);
   });
 
@@ -172,7 +172,7 @@ describe('using a result', () => {
 
   test('uses the original behind a mirror and counts its mirrors', () => {
     const board = boardOf(note(), mirror('m1'), mirror('m2'));
-    expect(pick(board, 'm1')).toEqual({ id: 'm1', note: note(), text: 'b\na', isProtected: false, isMirror: true, mirrors: 2 });
+    expect(pick(board, 'm1')).toEqual({ id: 'm1', note: note(), text: 'b\na', look: { presentation: 'text' }, isProtected: false, isMirror: true, mirrors: 2 });
     expect(pick(board).isMirror).toBe(false);
   });
 
@@ -182,7 +182,7 @@ describe('using a result', () => {
     expect(reason(boardOf(locked), ['n'])).toEqual({ reason: 'Unlock this note first.' });
     expect(reason(boardOf(note({ text: '' })), ['n'])).toEqual({ reason: 'This note is empty.' });
     expect(reason(boardOf(note(), mirror('m')), ['n', 'm'])).toEqual({ reason: 'Select one note to change its text.' });
-    expect(pick(boardOf(locked), 'n', 'secret')).toEqual({ id: 'n', note: locked, text: 'secret', isProtected: true, isMirror: false, mirrors: 0 });
+    expect(pick(boardOf(locked), 'n', 'secret')).toEqual({ id: 'n', note: locked, text: 'secret', look: { presentation: 'text' }, isProtected: true, isMirror: false, mirrors: 0 });
   });
 
   test('a new note goes beside the original, without a link unless asked', () => {

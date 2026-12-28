@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type PointerEvent, type RefObject } from 'react';
+import { memo, useEffect, useRef, useState, type ChangeEvent, type PointerEvent, type RefObject } from 'react';
 import { Handle, NodeResizer, NodeToolbar, Position, type Node, type NodeProps } from '@xyflow/react';
 import { Bold, Code2, FileText, Highlighter, Italic, Link2, ListTodo, Lock, LockOpen, Palette, SquareStack, Strikethrough, Type, Unlink } from 'lucide-react';
 import { useBoardActions } from './board-context';
@@ -9,6 +9,7 @@ import { toggleBold, toggleHighlight, toggleItalic, toggleStrike } from '../doma
 import { MarkdownView } from './MarkdownView';
 import { useToolbarSide } from './use-toolbar-side';
 import { NodeDateLabel } from './NodeDateLabel';
+import { useOverflow } from './use-overflow';
 import { TEXT_MIN_WIDTH, TEXT_RESIZE_MIN_HEIGHT, type BackgroundTone, type CodeLanguage, type TextTone } from '../domain/types';
 
 export type TextNodeData = {
@@ -29,13 +30,7 @@ export type TextNodeData = {
   sourceMissing?: boolean;
 };
 
-const NOTE_SCROLLER = '.text-body, .text-editor, .markdown-body, .code-body';
-
-export function noteOverflowsY(root: ParentNode | null): boolean {
-  const scroller = root?.querySelector(NOTE_SCROLLER);
-  if (!(scroller instanceof HTMLElement)) return false;
-  return scroller.scrollHeight > scroller.clientHeight + 1;
-}
+export { noteOverflowsY } from './use-overflow';
 
 export function textEditorHistoryCommand(event: {
   key: string;
@@ -66,7 +61,7 @@ const LANGUAGE_LABEL: Record<CodeLanguage | 'auto', string> = {
   plain: 'Text',
 };
 
-function CodeView({ text, language, codeLanguage }: Pick<TextNodeData, 'text' | 'language' | 'codeLanguage'>) {
+export function CodeView({ text, language, codeLanguage }: Pick<TextNodeData, 'text' | 'language' | 'codeLanguage'>) {
   const tokens = highlightCode(text, resolveHighlightLanguage(codeLanguage, language));
   const label = codeLanguage ? LANGUAGE_LABEL[codeLanguage] : language ?? 'Code';
   return (
@@ -246,7 +241,7 @@ function TextNoteNodeComponent({ id, data, selected }: NodeProps<Node<TextNodeDa
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [hasSelection, setHasSelection] = useState(false);
-  const [overflowY, setOverflowY] = useState(false);
+  const overflowY = useOverflow(contentRef, [data.text, data.editing, data.presentation, data.protected, data.unlocked, data.sourceFilename, data.mirror, data.mirrorCount, data.sourceMissing]);
   const tone = `note-bg-${data.backgroundTone ?? 'default'} note-ink-${data.textTone ?? 'default'}`;
   const showChrome = selected || (data.editing && data.presentation === 'markdown');
   const zoomLocked = (selected || data.editing) && overflowY;
@@ -254,22 +249,6 @@ function TextNoteNodeComponent({ id, data, selected }: NodeProps<Node<TextNodeDa
   function syncSelection(editor: HTMLTextAreaElement) {
     setHasSelection(editor.selectionStart !== editor.selectionEnd);
   }
-
-  useLayoutEffect(() => {
-    const next = noteOverflowsY(contentRef.current);
-    setOverflowY((current) => (current === next ? current : next));
-  }, [data.text, data.editing, data.presentation, data.protected, data.unlocked, data.sourceFilename, data.mirror, data.mirrorCount, data.sourceMissing]);
-
-  useEffect(() => {
-    const root = contentRef.current;
-    if (!root) return;
-    const observer = new ResizeObserver(() => {
-      const next = noteOverflowsY(root);
-      setOverflowY((current) => (current === next ? current : next));
-    });
-    observer.observe(root);
-    return () => observer.disconnect();
-  }, [data.editing, data.presentation, data.protected, data.unlocked]);
 
   useEffect(() => {
     if (!data.editing) return;

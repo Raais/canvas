@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 18 as const;
+export const SCHEMA_VERSION = 19 as const;
 export const MIRROR_LIMIT = 200;
 export const MAX_SAVED_VIEWS = 32;
 export const MAX_SAVED_VIEW_NAME = 60;
@@ -27,6 +27,12 @@ export const VOICE_MAX_MS = 15 * 60 * 1000;
 export const TEXT_MIN_WIDTH = 160;
 export const TEXT_MIN_HEIGHT = 72;
 export const TEXT_RESIZE_MIN_HEIGHT = 96;
+export const STEP_MIN_WIDTH = 160;
+/** Just the name of the step. */
+export const STEP_MIN_HEIGHT = 40;
+/** Below this height a step shows only its name. */
+export const STEP_OPEN_HEIGHT = 72;
+export const STEP_OPTION_LIMIT = 500;
 export const IMAGE_MIN_SIZE = 48;
 export const IMAGE_MAX_WIDTH = 360;
 export const IMAGE_MAX_HEIGHT = 280;
@@ -174,6 +180,22 @@ export type MirrorNode = {
   lastEditedAt: string;
 };
 
+/** Runs one text function on its input. The result is computed when needed and never stored. */
+export type StepNode = {
+  id: string;
+  kind: 'step';
+  parentId?: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** A note, mirror or other step. Omitted, or no longer on the board, while the step is not connected. */
+  inputId?: string;
+  functionId: string;
+  /** What the function was told, such as the field to extract. */
+  option?: string;
+};
+
 export type SuitcaseNode = {
   id: string;
   kind: 'suitcase';
@@ -248,7 +270,7 @@ export type GroupNode = {
   backgroundTone?: BackgroundTone;
 };
 
-export type ContentNode = TextNode | ImageNode | FileNode | WebsiteNode | DrawingNode | VoiceNode | SuitcaseNode | MirrorNode;
+export type ContentNode = TextNode | ImageNode | FileNode | WebsiteNode | DrawingNode | VoiceNode | SuitcaseNode | MirrorNode | StepNode;
 
 export type BoardNode = ContentNode | GroupNode;
 

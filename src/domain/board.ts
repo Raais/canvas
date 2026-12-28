@@ -35,6 +35,9 @@ import {
   IMAGE_MAX_WIDTH,
   IMAGE_MIN_EDGE,
   IMAGE_MIN_SIZE,
+  STEP_MIN_HEIGHT,
+  STEP_MIN_WIDTH,
+  STEP_OPTION_LIMIT,
   TEXT_MIN_HEIGHT,
   TEXT_MIN_WIDTH,
   TEXT_RESIZE_MIN_HEIGHT,
@@ -331,7 +334,7 @@ export function updateText(board: Board, id: string, text: string, now?: string)
 }
 
 export function withInsertedTimestamp<T extends BoardNode>(node: T, now: string): T {
-  if (node.kind === 'group') return node;
+  if (node.kind === 'group' || node.kind === 'step') return node;
   return { ...node, lastEditedAt: now };
 }
 
@@ -348,6 +351,7 @@ export function setViewport(board: Board, viewport: Viewport, now?: string): Boa
 
 export function collapsedSize(nodes: readonly BoardNode[], node: BoardNode): { width: number; height: number } {
   if (node.kind === 'text' || node.kind === 'mirror') return { width: TEXT_MIN_WIDTH, height: TEXT_RESIZE_MIN_HEIGHT };
+  if (node.kind === 'step') return { width: STEP_MIN_WIDTH, height: STEP_MIN_HEIGHT };
   if (node.kind === 'file') return { width: FILE_MIN_WIDTH, height: FILE_MIN_HEIGHT };
   if (node.kind === 'voice') return { width: VOICE_MIN_WIDTH, height: VOICE_MIN_HEIGHT };
   if (node.kind === 'suitcase') return { width: SUITCASE_MIN_WIDTH, height: SUITCASE_MIN_HEIGHT };
@@ -794,7 +798,7 @@ function parseTone<T extends string>(value: unknown, allowed: readonly T[]): T |
   return allowed.includes(value as T) ? (value as T) : null;
 }
 
-function mapNode(
+export function mapNode(
   board: Board,
   id: string,
   update: (node: BoardNode) => BoardNode,
@@ -827,6 +831,7 @@ function touch(
 function minWidth(node: BoardNode): number {
   if (node.kind === 'drawing') return node.width;
   if (node.kind === 'text' || node.kind === 'mirror') return TEXT_MIN_WIDTH;
+  if (node.kind === 'step') return STEP_MIN_WIDTH;
   if (node.kind === 'file') return FILE_MIN_WIDTH;
   if (node.kind === 'voice') return VOICE_MIN_WIDTH;
   if (node.kind === 'suitcase') return SUITCASE_MIN_WIDTH;
@@ -839,6 +844,7 @@ function minWidth(node: BoardNode): number {
 function minHeight(node: BoardNode): number {
   if (node.kind === 'drawing') return node.height;
   if (node.kind === 'text' || node.kind === 'mirror') return TEXT_MIN_HEIGHT;
+  if (node.kind === 'step') return STEP_MIN_HEIGHT;
   if (node.kind === 'file') return FILE_MIN_HEIGHT;
   if (node.kind === 'voice') return VOICE_MIN_HEIGHT;
   if (node.kind === 'suitcase') return SUITCASE_MIN_HEIGHT;
@@ -975,6 +981,27 @@ function parseNode(value: unknown, schemaVersion: number): BoardNode | null {
       ...(backgroundTone ? { backgroundTone } : {}),
       ...(textTone ? { textTone } : {}),
       lastEditedAt: stamped.lastEditedAt,
+    };
+  }
+  if (value.kind === 'step') {
+    if (!schemaAtLeast(schemaVersion, 19)) return null;
+    // An input that is gone leaves the step unconnected. It does not make the board unreadable.
+    if (value.inputId !== undefined && (!isNonEmptyString(value.inputId) || value.inputId.length > 80)) return null;
+    // Unknown functions are kept, so a board from a newer canvas does not lose its steps.
+    if (!isNonEmptyString(value.functionId) || value.functionId.length > 40) return null;
+    if (value.option !== undefined && (typeof value.option !== 'string' || value.option.length > STEP_OPTION_LIMIT)) return null;
+    if (value.width < STEP_MIN_WIDTH || value.height < STEP_MIN_HEIGHT) return null;
+    return {
+      id: value.id,
+      kind: 'step',
+      ...(parentId ? { parentId } : {}),
+      x: value.x,
+      y: value.y,
+      width: value.width,
+      height: value.height,
+      ...(value.inputId !== undefined ? { inputId: value.inputId } : {}),
+      functionId: value.functionId,
+      ...(value.option ? { option: value.option } : {}),
     };
   }
   if (value.kind === 'file') {

@@ -1,3 +1,4 @@
+import type { StepResults } from '../alchemy/run-steps';
 import { parseBoard } from '../domain/board';
 import { frameViewport } from '../domain/camera';
 import { boundsOfNodes, findNode, worldBounds } from '../domain/geometry';
@@ -29,6 +30,8 @@ export type CanvasHost = {
   undo(): void;
   redo(): void;
   noteHeight: MeasureNote;
+  /** What the live steps show right now. */
+  results?(): StepResults;
   /** A copy of an image stored on the board. Null when its bytes are missing. */
   picture(node: ImageNode, limit: number): Promise<Picture | null>;
 };
@@ -163,13 +166,13 @@ export function createCanvasApi(host: CanvasHost, session: string = crypto.rando
         camera: describeCamera(host.viewport(), host.pane()),
         selection: [...host.selection()],
         editing: host.editingId(),
-        nodes: nodes.map((node) => describeNode(board, node, limit)),
+        nodes: nodes.map((node) => describeNode(board, node, limit, host.results?.())),
         links: edges.map(describeLink),
       };
     },
 
     find(query) {
-      const found = findOnBoard(host.board(), query);
+      const found = findOnBoard(host.board(), query, host.results?.());
       if (typeof found.error === 'string') return { ok: false, error: found.error };
       return { ok: true, version: version(), camera: describeCamera(host.viewport(), host.pane()), selection: [...host.selection()], ...found };
     },

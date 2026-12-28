@@ -1,6 +1,6 @@
 import { deleteNodes, revise, withInsertedTimestamp } from './board';
 import { countDrawings, excessDrawings } from './drawing';
-import { contentRemovalIds, mirrorDeletePlan, mirrorFamilyLimit, rebindCopiedMirrors } from './mirrors';
+import { contentRemovalIds, mirrorDeletePlan, mirrorFamilyLimit, rebindCopies } from './mirrors';
 import {
   boundsOfNodes,
   childrenOf,
@@ -200,7 +200,7 @@ export function duplicateSelection(board: Board, ids: readonly string[], now?: s
     const { parentId: _parent, ...rest } = node;
     copies.push(withInsertedTimestamp({ ...rest, id, x: world.x + DUPLICATE_OFFSET, y: world.y + DUPLICATE_OFFSET }, stampedAt));
   }
-  const rebound = rebindCopiedMirrors(copies, idMap);
+  const rebound = rebindCopies(copies, idMap);
   if (mirrorFamilyLimit(board.nodes, rebound)) return board;
   const edges: BoardEdge[] = [];
   for (const edge of board.edges) {

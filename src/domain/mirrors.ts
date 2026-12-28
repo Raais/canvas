@@ -123,6 +123,10 @@ export function keepLinkedMirrors(board: Board, removalIds: readonly string[]): 
       const sourceId = rebind.get(entry.sourceId);
       if (sourceId) return { ...entry, sourceId };
     }
+    if (entry.kind === 'step') {
+      const inputId = rebind.get(entry.inputId ?? '');
+      if (inputId) return { ...entry, inputId };
+    }
     return entry;
   });
   return { ...board, nodes };
@@ -140,8 +144,13 @@ export function expandDeletedMirrors(board: Board, removalIds: readonly string[]
   return extra.length === 0 ? [...removalIds] : [...removalIds, ...extra];
 }
 
-export function rebindCopiedMirrors(nodes: BoardNode[], idMap: ReadonlyMap<string, string>): BoardNode[] {
+/** Copies point at the copied note when it came along, and at the original otherwise. */
+export function rebindCopies(nodes: BoardNode[], idMap: ReadonlyMap<string, string>): BoardNode[] {
   return nodes.map((node) => {
+    if (node.kind === 'step') {
+      const inputId = idMap.get(node.inputId ?? '');
+      return inputId ? { ...node, inputId } : node;
+    }
     if (node.kind !== 'mirror') return node;
     const sourceId = idMap.get(node.sourceId);
     return sourceId ? { ...node, sourceId } : node;

@@ -7,6 +7,7 @@ import {
   fold,
   noteTitle,
   rankContent,
+  type ReadStep,
   type SearchHit,
   type SearchOutcome,
   type SearchResult,
@@ -23,8 +24,8 @@ type ContentIndex = {
   mini: MiniSearch<{ id: string; title: string; body: string }>;
 };
 
-export function buildContentIndex(nodes: readonly BoardNode[]): ContentIndex {
-  const legacy = buildSearchIndex(nodes);
+export function buildContentIndex(nodes: readonly BoardNode[], readStep?: ReadStep): ContentIndex {
+  const legacy = buildSearchIndex(nodes, readStep);
   const mini = new MiniSearch<{ id: string; title: string; body: string }>({
     fields: ['title', 'body'],
     storeFields: ['id'],
@@ -99,7 +100,7 @@ function dateHits(nodes: readonly BoardNode[], start: number, end: number, now: 
   }
   const hits: Array<SearchResult & { time: number }> = [];
   for (const node of nodes) {
-    if (node.kind === 'group' || node.kind === 'drawing' || node.kind === 'mirror' || !node.lastEditedAt) continue;
+    if (node.kind === 'group' || node.kind === 'drawing' || node.kind === 'mirror' || node.kind === 'step' || !node.lastEditedAt) continue;
     const time = Date.parse(node.lastEditedAt);
     if (!Number.isFinite(time) || time < start || time >= end) continue;
     const parentLabel = node.parentId ? labels.get(node.parentId) ?? null : null;

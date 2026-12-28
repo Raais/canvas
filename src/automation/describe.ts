@@ -1,3 +1,5 @@
+import { NO_RESULTS, type StepResults } from '../alchemy/run-steps';
+import { stepTitle } from '../alchemy/steps';
 import { findNode, isContentNode, worldBounds } from '../domain/geometry';
 import { noteTitle } from '../domain/search';
 import type { Board, BoardEdge, BoardNode } from '../domain/types';
@@ -6,7 +8,7 @@ export const DEFAULT_TEXT_LIMIT = 2000;
 
 export type NodeDescription = Record<string, unknown> & { id: string; kind: BoardNode['kind'] };
 
-export function describeNode(board: Board, node: BoardNode, textLimit: number): NodeDescription {
+export function describeNode(board: Board, node: BoardNode, textLimit: number, results: StepResults = NO_RESULTS): NodeDescription {
   const base = {
     id: node.id,
     kind: node.kind,
@@ -28,6 +30,17 @@ export function describeNode(board: Board, node: BoardNode, textLimit: number): 
       };
     case 'mirror':
       return { ...base, mirrorOf: node.sourceId };
+    case 'step': {
+      const result = results.get(node.id);
+      return {
+        ...base,
+        function: node.functionId,
+        input: node.inputId ?? null,
+        ...(node.option ? { option: node.option } : {}),
+        ...(result?.ok ? { result: result.text.slice(0, textLimit), ...(result.text.length > textLimit ? { resultLength: result.text.length } : {}) } : {}),
+        ...(result && !result.ok ? { problem: result.error } : {}),
+      };
+    }
     case 'group':
       return { ...base, label: node.label, ...(node.backgroundTone ? { background: node.backgroundTone } : {}) };
     case 'website':
@@ -65,6 +78,8 @@ export function nodeTitle(board: Board, node: BoardNode): string {
       const source = findNode(board, node.sourceId);
       return source ? nodeTitle(board, source) : 'Mirror';
     }
+    case 'step':
+      return stepTitle(node);
     case 'group':
       return node.label.trim() || 'Untitled group';
     case 'file':

@@ -1,3 +1,5 @@
+import { NOTE_FUNCTIONS } from '../alchemy/functions';
+import { addStep, connectStep, disconnectStep, inputProblem, setStepFunction } from '../alchemy/steps';
 import {
   addDrawing,
   addNodes,
@@ -28,7 +30,7 @@ import { connectNodes, deleteEdges, hasUndirectedLink } from '../domain/graph';
 import { detachNodes, duplicateSelection, expandGroup, groupSelection, moveToGroup, renameGroup, ungroup } from '../domain/groups';
 import { createMirror, detachMirror, expandDeletedMirrors, keepLinkedMirrors, mirrorDeletePlan, MIRROR_LIMIT_MESSAGE, textEditTarget } from '../domain/mirrors';
 import { setEdgeLabel, setEdgeStyle } from '../domain/relationships';
-import { DRAWING_STROKE_MAX, DRAWING_STROKE_MIN, MAX_DRAWING_POINTS, TEXT_MIN_HEIGHT, TEXT_MIN_WIDTH, type Board, type BoardNode } from '../domain/types';
+import { DRAWING_STROKE_MAX, DRAWING_STROKE_MIN, MAX_DRAWING_POINTS, STEP_OPTION_LIMIT, TEXT_MIN_HEIGHT, TEXT_MIN_WIDTH, type Board, type BoardNode } from '../domain/types';
 import { websiteFromExplicit } from '../domain/websites';
 import { BACKGROUND_TONES, CODE_LANGUAGES, describeFields, EDGE_STYLES, isRecord, MAX_TEXT, PRESENTATIONS, readFields, TEXT_TONES, type Args, type Failure, type Fields } from './fields';
 
@@ -57,6 +59,9 @@ function command<const S extends Fields>(spec: {
 }): Command {
   return { about: spec.about, fields: spec.fields, run: spec.run as unknown as Command['run'] };
 }
+
+const STEP_FUNCTIONS = NOTE_FUNCTIONS.filter((fn) => fn.live !== false);
+const STEP_OPTION = { type: 'string', about: 'Needed by json-field: the field to take, such as user.items[0].email.', max: STEP_OPTION_LIMIT, optional: true } as const;
 
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 
@@ -126,6 +131,51 @@ export const COMMANDS: Record<string, Command> = {
       if (args.background) next = setNoteTone(next, args.id, 'background', args.background, context.now);
       if (args.textTone) next = setNoteTone(next, args.id, 'text', args.textTone, context.now);
       return next;
+    },
+  }),
+
+  create_step: command({
+    about: 'Create a live step: it runs a function on the text of a note, mirror or other step and shows the result, which updates by itself. Chain steps by using one as the input of the next. Read the result with find or get_board after this call.',
+    fields: {
+      ref: REF,
+      input: { type: 'id', about: 'Note, mirror or step to read. Protected notes cannot be used.' },
+      function: { type: 'string', about: 'What to do with the text.', options: STEP_FUNCTIONS.map((fn) => fn.id) },
+      option: STEP_OPTION,
+      x: { ...X, about: 'Left edge in world coordinates. Default: beside the input.', optional: true },
+      y: { ...Y, optional: true },
+    },
+    run(board, args, context) {
+      const fn = STEP_FUNCTIONS.find((entry) => entry.id === args.function);
+      const problem = inputProblem(board, null, args.input);
+      if (!fn || problem) return { error: problem ?? 'That function does not exist.' };
+      const added = addStep(board, args.input, fn, args.option ?? '', null, () => 0);
+      context.name(args.ref, added.id);
+      return placeNode(added.board, added.id, {
+        ...(args.x === undefined ? {} : { x: args.x }),
+        ...(args.y === undefined ? {} : { y: args.y }),
+      });
+    },
+  }),
+
+  edit_step: command({
+    about: 'Change what a live step does or reads. To change its result, edit the note it reads.',
+    fields: {
+      id: { type: 'id', about: 'Step.' },
+      input: { type: 'id', about: 'New note, mirror or step to read.', optional: true },
+      function: { type: 'string', about: 'New function.', options: STEP_FUNCTIONS.map((fn) => fn.id), optional: true },
+      option: STEP_OPTION,
+      disconnect: { type: 'boolean', about: 'Remove the input and keep the step.', optional: true },
+    },
+    run(board, args, context) {
+      const node = findNode(board, args.id);
+      if (node?.kind !== 'step') return missing(args.id, 'a live step');
+      const fn = STEP_FUNCTIONS.find((entry) => entry.id === (args.function ?? node.functionId));
+      let next = board;
+      if (args.function !== undefined || args.option !== undefined) next = setStepFunction(next, node.id, args.function ?? node.functionId, fn?.option ? args.option ?? node.option ?? '' : '', context.now);
+      if (args.disconnect) next = disconnectStep(next, node.id, context.now);
+      if (args.input === undefined) return next;
+      const problem = inputProblem(next, node.id, args.input);
+      return problem ? { error: problem } : connectStep(next, node.id, args.input, context.now);
     },
   }),
 

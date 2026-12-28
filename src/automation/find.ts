@@ -1,3 +1,5 @@
+import { NO_RESULTS, type StepResults } from '../alchemy/run-steps';
+import { inputLines, stepReader } from '../alchemy/steps';
 import { boundsOfNodes, childrenOf, isContentNode, worldBounds } from '../domain/geometry';
 import { buildSearchIndex, rankContent } from '../domain/search';
 import type { Board, BoardNode, Rect } from '../domain/types';
@@ -11,11 +13,11 @@ const CLUSTER_SAMPLE = 8;
 /** Leaves out the scattered-letter matches that suit a search box but mislead an agent. */
 const MIN_SCORE = 250;
 
-const KINDS = ['text', 'group', 'image', 'file', 'website', 'voice', 'suitcase', 'drawing', 'mirror'] as const;
+const KINDS = ['text', 'group', 'image', 'file', 'website', 'voice', 'suitcase', 'drawing', 'mirror', 'step'] as const;
 
 export const FIND_FIELDS = {
-  text: { type: 'string', about: 'Words to look for in notes, group names, file names, website titles and addresses.', max: 500, optional: true },
-  connectedTo: { type: 'ids', about: 'Return everything linked to these nodes, directly or through other nodes. Each result says how many steps away it is. Reaching a group also returns its contents.', optional: true },
+  text: { type: 'string', about: 'Words to look for in notes, group names, file names, website titles and addresses, and the results of live steps.', max: 500, optional: true },
+  connectedTo: { type: 'ids', about: 'Return everything linked to these nodes, or feeding or using them as live steps, directly or through other nodes. Each result says how many steps away it is. Reaching a group also returns its contents.', optional: true },
   steps: { type: 'number', about: 'With connectedTo: how many links away to go. Default: no limit.', min: 1, optional: true },
   group: { type: 'id', about: 'Return this group and everything inside it.', optional: true },
   kind: { type: 'string', about: 'Return only this kind of node.', options: KINDS, optional: true },
@@ -30,7 +32,7 @@ export const FIND_FIELDS = {
 const FILTERS = ['text', 'connectedTo', 'group', 'kind', 'x', 'y', 'width', 'height'];
 
 /** Filters combine, so every result matches all of them. Without any filter the answer is an outline. */
-export function findOnBoard(board: Board, query: unknown): Record<string, unknown> | Failure {
+export function findOnBoard(board: Board, query: unknown, results: StepResults = NO_RESULTS): Record<string, unknown> | Failure {
   const input = isRecord(query) ? query : {};
   const read = readFields(FIND_FIELDS, input);
   if ('error' in read) return read;
@@ -66,7 +68,7 @@ export function findOnBoard(board: Board, query: unknown): Record<string, unknow
 
   if (values.text !== undefined) {
     if (!values.text.trim()) return { error: 'text is empty.' };
-    const scores = new Map(rankContent(buildSearchIndex(board.nodes), values.text).filter((hit) => hit.score >= MIN_SCORE).map((hit) => [hit.id, hit.score]));
+    const scores = new Map(rankContent(buildSearchIndex(board.nodes, stepReader(results)), values.text).filter((hit) => hit.score >= MIN_SCORE).map((hit) => [hit.id, hit.score]));
     const score = (node: BoardNode) => scores.get(node.kind === 'mirror' ? node.sourceId : node.id) ?? 0;
     nodes = nodes.filter((node) => score(node) > 0);
     if (!steps) nodes.sort((a, b) => score(b) - score(a));
@@ -77,7 +79,7 @@ export function findOnBoard(board: Board, query: unknown): Record<string, unknow
   return {
     found: nodes.length,
     ...(shown.length < nodes.length ? { note: `Only the first ${shown.length} are listed. Narrow the search or raise limit.` } : {}),
-    nodes: shown.map((node) => ({ ...describeNode(board, node, values.textLimit ?? DEFAULT_TEXT_LIMIT), ...(steps ? { steps: steps.get(node.id) } : {}) })),
+    nodes: shown.map((node) => ({ ...describeNode(board, node, values.textLimit ?? DEFAULT_TEXT_LIMIT, results), ...(steps ? { steps: steps.get(node.id) } : {}) })),
     links: board.edges.filter((edge) => ids.has(edge.sourceId) && ids.has(edge.targetId)).map(describeLink),
   };
 }
@@ -85,7 +87,7 @@ export function findOnBoard(board: Board, query: unknown): Record<string, unknow
 /** Walks links in both directions. A group brings its contents, but a member does not bring its group. */
 export function stepsFrom(board: Pick<Board, 'nodes' | 'edges'>, start: readonly string[], limit = Infinity): Map<string, number> {
   const neighbours = new Map<string, string[]>();
-  for (const { sourceId, targetId } of board.edges) {
+  for (const { sourceId, targetId } of [...board.edges, ...inputLines(board.nodes)]) {
     neighbours.set(sourceId, [...(neighbours.get(sourceId) ?? []), targetId]);
     neighbours.set(targetId, [...(neighbours.get(targetId) ?? []), sourceId]);
   }
@@ -142,7 +144,7 @@ function overview(board: Board): Record<string, unknown> {
     ...(clusters.length > MAX_CLUSTERS ? { moreClusters: clusters.length - MAX_CLUSTERS } : {}),
     loose: listed.slice(0, MAX_LOOSE).map(brief),
     ...(listed.length > MAX_LOOSE ? { moreLoose: listed.length - MAX_LOOSE } : {}),
-    note: 'A cluster is a set of nodes joined by links or groups. Call find with connectedTo, group or text to read one.',
+    note: 'A cluster is a set of nodes joined by links, step inputs or groups. Call find with connectedTo, group or text to read one.',
   };
 }
 
@@ -164,7 +166,7 @@ function connectedSets(board: Board): BoardNode[][] {
     if (parent.has(a) && parent.has(b)) parent.set(rootOf(a), rootOf(b));
   };
   for (const node of board.nodes) if (isContentNode(node) && node.parentId) join(node.id, node.parentId);
-  for (const edge of board.edges) join(edge.sourceId, edge.targetId);
+  for (const edge of [...board.edges, ...inputLines(board.nodes)]) join(edge.sourceId, edge.targetId);
   const sets = new Map<string, BoardNode[]>();
   for (const node of board.nodes) {
     const root = rootOf(node.id);

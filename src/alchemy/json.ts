@@ -56,6 +56,30 @@ export function minifyJson(json: Json): string {
   return `{${json.entries.map(({ key, value }) => `${key}:${minifyJson(value)}`).join(',')}}`;
 }
 
+/** Reads a path such as `user.items[0].email` or `$["odd key"]`. Null when it is not one. */
+export function readPath(path: string): string[] | null {
+  const text = path.trim().replace(/^\$(?=[.[]|$)/, '');
+  const part = /\.?([^.[\]"']+)|\[(\d+)\]|\[("(?:[^"\\]|\\.)*")\]|\['([^']*)'\]/y;
+  const parts: string[] = [];
+  while (part.lastIndex < text.length) {
+    const found = part.exec(text);
+    if (!found) return null;
+    try {
+      parts.push(found[1] ?? found[2] ?? found[4] ?? (JSON.parse(found[3] ?? '') as string));
+    } catch {
+      return null;
+    }
+  }
+  return parts;
+}
+
+/** A repeated key gives its last value, as it does in JavaScript. */
+export function childOf(json: Json, name: string): Json | undefined {
+  if (typeof json === 'string') return undefined;
+  if ('items' in json) return /^\d+$/.test(name) ? json.items[Number(name)] : undefined;
+  return json.entries.filter(({ key }) => JSON.parse(key) === name).at(-1)?.value;
+}
+
 /** Sorts keys at every level. Lists keep their order. */
 export function sortJsonKeys(json: Json): Json {
   if (typeof json === 'string') return json;

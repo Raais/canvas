@@ -61,7 +61,11 @@ import { dragBodyUpdates, FLOW_MULTI_SELECTION_KEYS, FLOW_SELECTION_KEY, nextShi
 import { alchemyKey, collapseSelectionKey, copyContentsKey, eraserToolKey, penToolKey, plainShortcutBlocked, searchShortcut, zoomOutKey, zoomStepKey, zoomSelectionKey } from '../editor/shortcuts';
 import { decideEscape } from '../editor/xray-escape';
 import { createZoomStyle } from '../editor/zoom-style';
-import { addResultNote, dressNote, findIngredient, replaceNoteText } from '../alchemy/note';
+import { addResultNote, dressNote, findIngredient, replaceNoteText, type Ingredient } from '../alchemy/note';
+import { createStepRunner, NO_RESULTS, type StepResults, type StepRunner } from '../alchemy/run-steps';
+import { addStep, connectStep, disconnectStep, freezeStep, inputLines, inputProblem, setStepFunction, stepOfLine, stepReader, takesInput, toggleStep } from '../alchemy/steps';
+import { findFunction } from '../alchemy/functions';
+import { resultLook } from '../alchemy/look';
 import { planCopy, writeImage } from '../editor/copy-contents';
 import { connectNodes, deleteEdges, hasUndirectedLink } from '../domain/graph';
 import { cameraDuration, farthestZoom, frameViewport, noteJumpZoom } from '../domain/camera';
@@ -166,6 +170,7 @@ import { DrawingOverlay } from './DrawingOverlay';
 import { countDrawings, excessDrawings, penScreenPx, selectedDrawingCount } from '../domain/drawing';
 import type { OrganicBrush } from '../domain/organic-ink';
 import { FileNode } from './FileNode';
+import { StepNode } from './StepNode';
 import { SuitcaseNode } from './SuitcaseNode';
 import { isPdfAttachment, PDF_MISSING_MESSAGE } from '../domain/pdf-preview';
 import { SuitcaseExplorer } from './SuitcaseExplorer';
@@ -174,7 +179,7 @@ import { VoiceRecorderDialog, type SavedVoice } from './VoiceRecorderDialog';
 import { playVoice as startVoicePlayback, stopVoice } from './voice-playback';
 import { WebsiteDialog } from './WebsiteDialog';
 import { WebsiteNode } from './WebsiteNode';
-import { createEdgeProjection, createNodeProjection, type CanvasFlowNode } from './flow-projection';
+import { createEdgeProjection, createInputProjection, createNodeProjection, type CanvasFlowNode } from './flow-projection';
 import { downloadBlob } from '../project/download';
 import { AiAccessSection, useAiAccess } from '../automation/AiAccess';
 import { createCanvasApi, type CanvasApi, type CanvasHost } from '../automation/canvas-api';
@@ -190,7 +195,11 @@ declare global {
 
 type Tool = CanvasTool;
 
+/** Steps wait for a pause in typing. */
+const STEP_TYPING_DELAY = 180;
+
 const nodeTypes = {
+  step: StepNode,
   text: TextNoteNode,
   image: ImageNoteNode,
   file: FileNode,
@@ -254,6 +263,11 @@ function BoardSurface({ session }: { session: SessionProps }) {
   const [unlockEpoch, setUnlockEpoch] = useState(0);
   const [alchemyId, setAlchemyId] = useState<string | null>(null);
   const [alchemyLink, setAlchemyLink] = useState(false);
+  /** The step whose function is being changed. */
+  const [changingStep, setChangingStep] = useState<string | null>(null);
+  const [stepResults, setStepResults] = useState<StepResults>(NO_RESULTS);
+  const stepResultsRef = useRef<StepResults>(NO_RESULTS);
+  const stepRunner = useRef<StepRunner | null>(null);
   const [passwordPrompt, setPasswordPrompt] = useState<{ mode: 'protect' | 'unlock'; id: string } | null>(null);
   const [websiteDialog, setWebsiteDialog] = useState<{ mode: 'create' | 'edit'; id: string | null; url: string; title: string } | null>(null);
   const [pdfNodeId, setPdfNodeId] = useState<string | null>(null);
@@ -367,6 +381,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
   const [zoomStyle] = useState(() => createZoomStyle(() => boardEl.current));
   const nodeProjection = useRef(createNodeProjection());
   const edgeProjection = useRef(createEdgeProjection());
+  const inputProjection = useRef(createInputProjection());
   const xrayPresentation = useRef(createXrayPresentation<CanvasFlowNode, Edge>());
   const xrayLensRef = useRef(false);
   const websiteDialogRef = useRef(false);
@@ -1018,7 +1033,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
 
   function copyContents() {
     const say = (text: string) => setNotice({ text, source: 'ingest', ephemeral: true });
-    const plan = planCopy(boardRef.current, selectedRef.current, (id) => unlockedRef.current.get(id)?.text);
+    const plan = planCopy(boardRef.current, selectedRef.current, (id) => unlockedRef.current.get(id)?.text, stepResultsRef.current);
     if (plan.kind === 'none') {
       say(plan.reason);
       return;
@@ -1038,7 +1053,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
   }
 
   function ingredientOf(selected: readonly string[]) {
-    return findIngredient(boardRef.current, selected, (id) => unlockedRef.current.get(id)?.text);
+    return findIngredient(boardRef.current, selected, (id) => unlockedRef.current.get(id)?.text, stepResultsRef.current);
   }
 
   function openAlchemy() {
@@ -1047,7 +1062,50 @@ function BoardSurface({ session }: { session: SessionProps }) {
     else setAlchemyId(found.id);
   }
 
-  function applyAlchemy(action: AlchemyAction, { fn, input, text }: AlchemyResult) {
+  function changeStep(id: string): boolean {
+    if (blockedRef.current || editingRef.current) return false;
+    replaceSelection([id]);
+    setChangingStep(id);
+    return true;
+  }
+
+  /** What a step reads. Without a usable input the function can still be chosen, only without a preview. */
+  function stepSource(id: string): Ingredient | null {
+    const step = boardRef.current.nodes.find((node) => node.id === id);
+    if (step?.kind !== 'step') return null;
+    const found = ingredientOf([step.inputId ?? '']);
+    if (!('reason' in found) && !found.isProtected) return found;
+    return { id, note: null, text: '', look: { presentation: 'text' }, isProtected: false, isMirror: false, mirrors: 0 };
+  }
+
+  function editStep(change: (board: Board) => Board) {
+    if (blockedRef.current) return;
+    const before = boardRef.current;
+    const next = change(before);
+    if (next !== before) publish(commitInteraction(next), before, 'save');
+  }
+
+  function applyAlchemy(action: AlchemyAction, { fn, option, input, outcome }: AlchemyResult) {
+    if (action === 'change') {
+      if (changingStep) editStep((board) => setStepFunction(board, changingStep, fn.id, fn.option ? option.trim() : ''));
+      setChangingStep(null);
+      return;
+    }
+    if (action === 'live') {
+      const from = alchemyId ? ingredientOf([alchemyId]) : null;
+      setAlchemyId(null);
+      if (blockedRef.current || !from || 'reason' in from || inputProblem(boardRef.current, null, from.id)) return;
+      const before = boardRef.current;
+      const preview = outcome.ok ? { ...outcome, look: resultLook(from.look, fn.format, outcome.text) } : null;
+      const added = addStep(before, from.id, fn, option.trim(), preview, measureNoteHeight);
+      publish(added.board, before, 'save');
+      replaceSelection([added.id]);
+      replaceEdgeSelection([]);
+      bringIntoView(added.id);
+      return;
+    }
+    if (!outcome.ok) return;
+    const { text } = outcome;
     const say = (message: string) => setNotice({ text: message, source: 'ingest', ephemeral: true });
     const from = alchemyId ? ingredientOf([alchemyId]) : null;
     setAlchemyId(null);
@@ -1070,7 +1128,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
       bringIntoView(added.id);
       return;
     }
-    if (text === input) return;
+    if (text === input || !from.note) return;
     if (!isProtectedTextNode(from.note)) {
       publish(replaceNoteText(before, from.note.id, text, fn.format), before, 'save');
       return;
@@ -1092,6 +1150,14 @@ function BoardSurface({ session }: { session: SessionProps }) {
     publish(dressNote(next, from.note.id, fn.format, text), before, 'save');
   }
 
+  function connectInput(sourceId: string, stepId: string): boolean {
+    const before = boardRef.current;
+    const problem = inputProblem(before, stepId, sourceId);
+    if (problem) setNotice({ text: problem, source: 'ingest', ephemeral: true });
+    else editStep((board) => connectStep(board, stepId, sourceId));
+    return !problem;
+  }
+
   function linkSelection(): boolean {
     if (blockedRef.current || editingRef.current) return false;
     const ids = selectedRef.current;
@@ -1100,6 +1166,9 @@ function BoardSurface({ session }: { session: SessionProps }) {
     const targetId = ids[1];
     if (!sourceId || !targetId) return false;
     const current = boardRef.current;
+    // A note cannot take input, so the order only matters between two steps.
+    if (takesInput(current, sourceId, targetId)) return connectInput(sourceId, targetId);
+    if (takesInput(current, targetId, sourceId)) return connectInput(targetId, sourceId);
     const handles = facingHandles(current.nodes, sourceId, targetId);
     if (!handles) return false;
     const next = connectNodes(current, sourceId, targetId, handles.source, handles.target);
@@ -1114,6 +1183,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
     const id = selectedRef.current[0];
     if (!id) return false;
     const node = boardRef.current.nodes.find((entry) => entry.id === id);
+    if (node?.kind === 'step') return changeStep(id);
     if (!node || node.kind !== 'text') return false;
     if (isProtectedTextNode(node) && !unlockedRef.current.has(node.id)) {
       setPasswordError('');
@@ -1887,6 +1957,25 @@ function BoardSurface({ session }: { session: SessionProps }) {
         publish(next, before, 'save');
         replaceEdgeSelection(selectedEdgeRef.current.filter((edgeId) => edgeId !== id));
       },
+      setStepOption(id, option) {
+        editStep((board) => {
+          const step = board.nodes.find((node) => node.id === id);
+          return step?.kind === 'step' ? setStepFunction(board, id, step.functionId, option.trim()) : board;
+        });
+      },
+      changeStep,
+      toggleStep(id) {
+        editStep((board) => {
+          const step = board.nodes.find((node) => node.id === id);
+          return step?.kind === 'step' ? toggleStep(board, id, stepResultsRef.current.get(id) ?? null, Boolean(findFunction(step.functionId)?.option), measureNoteHeight) : board;
+        });
+      },
+      freezeStep(id) {
+        editStep((board) => freezeStep(board, id, stepResultsRef.current.get(id)));
+      },
+      disconnectStep(id) {
+        editStep((board) => disconnectStep(board, id));
+      },
       claimEdgeEditor(id) {
         const opened = nextOwnedSession(edgeSerial.current, id);
         edgeSerial.current = opened.token;
@@ -1956,9 +2045,9 @@ function BoardSurface({ session }: { session: SessionProps }) {
       live = false;
     };
   }, [searchOpen, searchModule]);
-  const searchKey = useMemo(() => contentSignature(board.nodes), [board.nodes]);
+  const searchKey = useMemo(() => contentSignature(board.nodes, stepReader(stepResults)), [board.nodes, stepResults]);
   const contentIndex = useMemo(
-    () => (searchModule ? searchModule.buildContentIndex(board.nodes) : null),
+    () => (searchModule ? searchModule.buildContentIndex(board.nodes, stepReader(stepResults)) : null),
     [searchModule, searchKey],
   );
   const searchOutcome = useMemo<SearchOutcome>(() => {
@@ -2091,6 +2180,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
     undo: () => restoreHistory('undo'),
     redo: () => restoreHistory('redo'),
     noteHeight: measureNoteHeight,
+    results: () => stepResultsRef.current,
     async picture(node, limit) {
       const asset = node.source.type === 'embedded' ? libraryRef.current.get(node.source.assetId) : undefined;
       if (!asset) return null;
@@ -2114,6 +2204,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
       undo: () => automationRef.current.undo(),
       redo: () => automationRef.current.redo(),
       noteHeight: measureNoteHeight,
+      results: () => stepResultsRef.current,
       picture: (node, limit) => automationRef.current.picture(node, limit),
     });
     automationApi.current = api;
@@ -2123,6 +2214,22 @@ function BoardSurface({ session }: { session: SessionProps }) {
       if (window.canvas === api) delete window.canvas;
     };
   }, []);
+  useEffect(() => {
+    const runner = createStepRunner((results) => {
+      stepResultsRef.current = results;
+      setStepResults(results);
+    });
+    stepRunner.current = runner;
+    return () => runner.stop();
+  }, []);
+  useEffect(() => {
+    stepRunner.current?.update(board.nodes, editingId ? STEP_TYPING_DELAY : 0);
+  }, [board.nodes, editingId]);
+  const stepBeingChanged = changingStep && !readOnly ? board.nodes.find((node) => node.id === changingStep) : undefined;
+  const changingSource = changingStep && stepBeingChanged ? stepSource(changingStep) : null;
+  useEffect(() => {
+    if (changingStep && !changingSource) setChangingStep(null);
+  }, [changingStep, changingSource]);
   const alchemySource = alchemyId ? ingredientOf([alchemyId]) : null;
   const ingredient = alchemySource && !('reason' in alchemySource) && !readOnly ? alchemySource : null;
   // The note can be deleted or locked while its panel is open.
@@ -2139,17 +2246,21 @@ function BoardSurface({ session }: { session: SessionProps }) {
       unlocked: unlockedRef.current,
       registry: registryRef.current,
       library: libraryRef.current,
+      results: stepResults,
     });
-  }, [board.nodes, editingId, selectedIds, urlEpoch, unlockEpoch, readOnly]);
+  }, [board.nodes, editingId, selectedIds, urlEpoch, unlockEpoch, readOnly, stepResults]);
 
   const projectedEdges = useMemo<Edge[]>(() => {
     return edgeProjection.current.project(board.edges, new Set(selectedEdgeIds));
   }, [board.edges, selectedEdgeIds]);
+  // Rebuilt while dragging, because the sides follow the nodes. Unchanged lines keep their identity.
+  const projectedInputs = inputProjection.current.project(board.nodes, new Set(selectedEdgeIds));
+  const projectedLines = useMemo(() => (projectedInputs.length > 0 ? [...projectedEdges, ...projectedInputs] : projectedEdges), [projectedEdges, projectedInputs]);
 
   const xrayScene = useMemo(
     () => classifyXray({
       nodes: board.nodes,
-      edges: board.edges,
+      edges: [...board.edges, ...inputLines(board.nodes)],
       matchIds: searchOutcome.matchIds,
       enabled: xrayLens,
       showConnections: xrayConnections,
@@ -2159,8 +2270,8 @@ function BoardSurface({ session }: { session: SessionProps }) {
   );
 
   const presented = useMemo(
-    () => xrayPresentation.current.present(projectedNodes, projectedEdges, xrayScene),
-    [projectedNodes, projectedEdges, xrayScene],
+    () => xrayPresentation.current.present(projectedNodes, projectedLines, xrayScene),
+    [projectedNodes, projectedLines, xrayScene],
   );
   const nodes = presented.nodes;
   const edges = presented.edges;
@@ -2525,6 +2636,32 @@ function BoardSurface({ session }: { session: SessionProps }) {
   const canUngroup = selectedNodes.some((node) => node.kind === 'group');
   const canDetach = selectedNodes.some((node) => isContentNode(node) && node.parentId);
 
+  function onConnect(connection: Connection) {
+    if (blockedRef.current || !connection.source || !connection.target) return;
+    const before = boardRef.current;
+    if (takesInput(before, connection.source, connection.target)) {
+      connectInput(connection.source, connection.target);
+      return;
+    }
+    const next = connectNodes(before, connection.source, connection.target, asHandle(connection.sourceHandle), asHandle(connection.targetHandle));
+    if (!next) return;
+    publish(next, before, 'save');
+  }
+
+  function isValidConnection(connection: Connection | { source: string | null; target: string | null }) {
+    if (!connection.source || !connection.target || connection.source === connection.target) return false;
+    // An input that cannot be used is explained after the drop.
+    if (takesInput(boardRef.current, connection.source, connection.target)) return true;
+    return !hasUndirectedLink(boardRef.current, connection.source, connection.target);
+  }
+
+  function removeLines(from: Board, ids: string[]): Board {
+    return ids.reduce((next, id) => {
+      const step = stepOfLine(id);
+      return step === null ? next : disconnectStep(next, step);
+    }, deleteEdges(from, ids));
+  }
+
   const handlers = useRef({
     onNodesChange,
     onEdgesChange,
@@ -2535,17 +2672,8 @@ function BoardSurface({ session }: { session: SessionProps }) {
       replaceBoard(next);
       queue.schedule(300);
     },
-    onConnect(connection: Connection) {
-      if (blockedRef.current || !connection.source || !connection.target) return;
-      const before = boardRef.current;
-      const next = connectNodes(before, connection.source, connection.target, asHandle(connection.sourceHandle), asHandle(connection.targetHandle));
-      if (!next) return;
-      publish(next, before, 'save');
-    },
-    isValidConnection(connection: Connection | { source: string | null; target: string | null }) {
-      if (!connection.source || !connection.target || connection.source === connection.target) return false;
-      return !hasUndirectedLink(boardRef.current, connection.source, connection.target);
-    },
+    onConnect,
+    isValidConnection,
     onSelectionChange(nodeIds: string[], edgeIds: string[]) {
       replaceSelection(nodeIds);
       replaceEdgeSelection(edgeIds);
@@ -2553,7 +2681,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
     async onBeforeDelete(doomed: { id: string }[], doomedEdges: { id: string }[]) {
       if (blockedRef.current) return false;
       const before = boardRef.current;
-      const withoutEdges = deleteEdges(before, doomedEdges.map((edge) => edge.id));
+      const withoutEdges = removeLines(before, doomedEdges.map((edge) => edge.id));
       const ids = doomed.map((node) => node.id);
       const plan = mirrorDeletePlan(withoutEdges, selectionRemovalIds(withoutEdges, ids));
       if (plan.kind === 'choose') {
@@ -2585,17 +2713,8 @@ function BoardSurface({ session }: { session: SessionProps }) {
     replaceBoard(next);
     queue.schedule(300);
   };
-  handlers.current.onConnect = (connection) => {
-    if (blockedRef.current || !connection.source || !connection.target) return;
-    const before = boardRef.current;
-    const next = connectNodes(before, connection.source, connection.target, asHandle(connection.sourceHandle), asHandle(connection.targetHandle));
-    if (!next) return;
-    publish(next, before, 'save');
-  };
-  handlers.current.isValidConnection = (connection) => {
-    if (!connection.source || !connection.target || connection.source === connection.target) return false;
-    return !hasUndirectedLink(boardRef.current, connection.source, connection.target);
-  };
+  handlers.current.onConnect = onConnect;
+  handlers.current.isValidConnection = isValidConnection;
   handlers.current.onSelectionChange = (nodeIds, edgeIds) => {
     replaceSelection(nodeIds);
     replaceEdgeSelection(edgeIds);
@@ -2603,7 +2722,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
   handlers.current.onBeforeDelete = async (doomed, doomedEdges) => {
     if (blockedRef.current) return false;
     const before = boardRef.current;
-    const withoutEdges = deleteEdges(before, doomedEdges.map((edge) => edge.id));
+    const withoutEdges = removeLines(before, doomedEdges.map((edge) => edge.id));
     const ids = doomed.map((node) => node.id);
     const plan = mirrorDeletePlan(withoutEdges, selectionRemovalIds(withoutEdges, ids));
     if (plan.kind === 'choose') {
@@ -3089,6 +3208,9 @@ function BoardSurface({ session }: { session: SessionProps }) {
         ) : null}
         {ingredient ? (
           <AlchemyPanel source={ingredient} onUse={applyAlchemy} onClose={() => setAlchemyId(null)} link={alchemyLink} onLink={setAlchemyLink} />
+        ) : null}
+        {changingSource && stepBeingChanged?.kind === 'step' ? (
+          <AlchemyPanel key={stepBeingChanged.id} source={changingSource} step={{ functionId: stepBeingChanged.functionId, option: stepBeingChanged.option ?? '' }} onUse={applyAlchemy} onClose={() => setChangingStep(null)} link={alchemyLink} onLink={setAlchemyLink} />
         ) : null}
         {!searchOpen && xrayLens ? (
           <XrayStatusChip query={searchQuery} count={xrayScene.matchCount} onEdit={() => setSearchOpen(true)} onExit={() => setXrayEnabled(false)} />
