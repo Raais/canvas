@@ -30,6 +30,13 @@ export function zoomOutKey(key: string, selectedCount: number): boolean {
   return key.toLowerCase() === 'z' && selectedCount === 0;
 }
 
+/** `[` zooms out one step and `]` zooms in, the same steps as the zoom buttons. */
+export function zoomStepKey(key: string): 'in' | 'out' | null {
+  if (key === ']') return 'in';
+  if (key === '[') return 'out';
+  return null;
+}
+
 export function penToolKey(key: string): boolean {
   return key.toLowerCase() === 'p';
 }

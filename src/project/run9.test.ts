@@ -3,7 +3,7 @@ import { createEmptyBoard } from '../domain/board';
 import { facingHandles } from '../domain/geometry';
 import { connectNodes } from '../domain/graph';
 import { createHistory, pushHistory, redoHistory, undoHistory } from '../domain/history';
-import { canEditSelection, canLinkSelection, collapseSelectionKey, plainShortcutBlocked, zoomOutKey, zoomSelectionKey, type ShortcutGuard } from '../editor/shortcuts';
+import { canEditSelection, canLinkSelection, collapseSelectionKey, plainShortcutBlocked, zoomOutKey, zoomSelectionKey, zoomStepKey, type ShortcutGuard } from '../editor/shortcuts';
 import type { BoardNode } from '../domain/types';
 
 declare const Bun: { file(path: URL): { text(): Promise<string> } };
@@ -132,5 +132,14 @@ describe('link and edit shortcuts', () => {
     expect(collapseSelectionKey('U', 1)).toBe(true);
     expect(collapseSelectionKey('u', 0)).toBe(false);
     expect(collapseSelectionKey('u', 2)).toBe(false);
+  });
+});
+
+describe('zoom step keys', () => {
+  test('brackets zoom one step', () => {
+    expect(zoomStepKey(']')).toBe('in');
+    expect(zoomStepKey('[')).toBe('out');
+    expect(zoomStepKey('}')).toBeNull();
+    expect(zoomStepKey('z')).toBeNull();
   });
 });

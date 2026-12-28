@@ -20,7 +20,7 @@ A new board starts dark. Project → Canvas background can switch it to light, a
 - Group notes from a selection or with the Frame tool. Groups stay flat, move as one body, and keep their children at the same world position when grouped or ungrouped.
 - Undo and redo recent edits until the page reloads. History is not stored in IndexedDB.
 - Read the cursor and the selected object in world coordinates.
-- Press G with one node selected to bring that node into view. Press Z with nothing selected to zoom out as far as the canvas allows, keeping the current center in place. Press U to shrink that node to its smallest allowed size. Cmd+G or Ctrl+G still groups the selection, and Shift with that shortcut ungroups it.
+- Press G with one node selected to bring that node into view. Press Z with nothing selected to zoom out as far as the canvas allows, keeping the current center in place. Press U to shrink that node to its smallest allowed size. Press [ to zoom out one step and ] to zoom in, the same steps as the zoom buttons. Cmd+G or Ctrl+G still groups the selection, and Shift with that shortcut ungroups it.
 - Press Shift+C with one node selected to copy what is inside it: a stored image as a picture, a linked image or website as its address, and a note as its text. The picture is the original, without rotation or flips, converted to PNG. A GIF copies its first frame. Cmd+C or Ctrl+C still copies the node itself.
 - Project → Keyboard shortcuts lists every shortcut in the app.
 - Press P for the pen and E for the eraser. A pen stroke becomes one drawing. The eraser removes each stroke it touches, and one sweep is one undo.

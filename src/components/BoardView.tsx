@@ -58,7 +58,7 @@ import { facingHandles, isContentNode, normalizeRect, worldTopLeft } from '../do
 import { toggleTaskAt } from '../domain/markdown';
 import { gesturePhase, sameSelection } from '../editor/interaction';
 import { dragBodyUpdates, FLOW_MULTI_SELECTION_KEYS, FLOW_SELECTION_KEY, nextShiftHeld, relaxDrag, shouldRelaxDrag, syncDragLedger } from '../editor/pulling';
-import { collapseSelectionKey, copyContentsKey, eraserToolKey, penToolKey, plainShortcutBlocked, searchShortcut, zoomOutKey, zoomSelectionKey } from '../editor/shortcuts';
+import { collapseSelectionKey, copyContentsKey, eraserToolKey, penToolKey, plainShortcutBlocked, searchShortcut, zoomOutKey, zoomStepKey, zoomSelectionKey } from '../editor/shortcuts';
 import { decideEscape } from '../editor/xray-escape';
 import { createZoomStyle } from '../editor/zoom-style';
 import { planCopy, writeImage } from '../editor/copy-contents';
@@ -1250,6 +1250,31 @@ function BoardSurface({ session }: { session: SessionProps }) {
           event.preventDefault();
           frameNode(id);
         }
+        return;
+      }
+      const zoomStep = zoomStepKey(event.key);
+      if (zoomStep && !plainShortcutBlocked({
+        defaultPrevented: event.defaultPrevented,
+        composing: event.isComposing,
+        repeat: event.repeat,
+        meta: event.metaKey,
+        ctrl: event.ctrlKey,
+        alt: event.altKey,
+        shift: event.shiftKey,
+        tag: element?.tagName ?? null,
+        editable: element?.isContentEditable ?? false,
+        inOverlay: overlayRef.current || edgeEditorRef.current || Boolean(element?.closest('[role="dialog"], [role="alertdialog"], [role="menu"]')),
+        editing: editingRef.current !== null,
+        blocked: false,
+      })) {
+        event.preventDefault();
+        const step = zoomStep === 'in' ? flowRef.current.zoomIn : flowRef.current.zoomOut;
+        void step({ duration: cameraDuration(150) }).then(() => {
+          const next = canonicalViewportUpdate(blockedRef.current, boardRef.current, flowRef.current.getViewport());
+          if (!next) return;
+          replaceBoard(next);
+          queue.schedule(300);
+        });
         return;
       }
       if (zoomOutKey(event.key, selectedRef.current.length) && !plainShortcutBlocked({
