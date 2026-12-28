@@ -120,6 +120,8 @@ export async function writeBoardSnapshot(
   for (const asset of upserts) assets.put(asset);
   for (const id of deleteIds) assets.delete(id);
   boardStore.put(board, ACTIVE_BOARD_KEY);
+  // Committing now, not on the next turn, lets a save finish while the page is closing.
+  transaction.commit?.();
   await transaction.done;
 }
 

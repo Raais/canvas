@@ -147,6 +147,7 @@ import { ContoursTuningPanel } from '../backgrounds/ContoursTuningPanel';
 import { ATLAS_LAB_ENABLED, clampAtlasTuning, defaultsForAtlasVersion, effectiveAtlasTuning, storedAtlasVersion, type AtlasPreview, type AtlasTuning } from '../backgrounds/atlas-tuning';
 import { CONTOURS_V1_DEFAULTS, clampContoursTuning, effectiveContoursTuning, type ContoursPreview, type ContoursTuning } from '../backgrounds/contours-tuning';
 import { PwaUpdateNotice } from './PwaUpdateNotice';
+import { backupReminder, readBackupRecord, recordExport, snoozeBackupReminder } from '../project/backup-reminder';
 import { decidePwaUpdate, shouldActivateWorker } from '../project/pwa-update';
 import { nextOwnedSession, textCleanupAction, type OwnedSession } from '../editor/cull-edit';
 import { pendingRotationBlocksReplacement } from '../domain/image-rotation';
@@ -244,6 +245,9 @@ function BoardSurface({ session }: { session: SessionProps }) {
   const [usage, setUsage] = useState<LogicalUsage | null>(null);
   const [estimate, setEstimate] = useState<{ usage?: number; quota?: number } | null>(null);
   const [persisted, setPersisted] = useState<boolean | null>(null);
+  const [reminder, setReminder] = useState(() => backupReminder(session.board, readBackupRecord(browserStorage(), session.board.id), Date.now()));
+  const leavingRef = useRef(false);
+  const lastZoomStep = useRef(0);
   const [readOnly, setReadOnly] = useState(false);
   const [unlockEpoch, setUnlockEpoch] = useState(0);
   const [passwordPrompt, setPasswordPrompt] = useState<{ mode: 'protect' | 'unlock'; id: string } | null>(null);
@@ -446,6 +450,37 @@ function BoardSurface({ session }: { session: SessionProps }) {
     }
     return true;
   }
+  useEffect(() => {
+    const flush = () => queue.flushPending();
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      const unsaved = queue.hasUnsavedEdits();
+      flush();
+      if (unsaved && !leavingRef.current) event.preventDefault();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', flush);
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', flush);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+    };
+  }, [queue]);
+
+  // Without this the browser may clear the board when the disk runs low.
+  const hasContent = board.nodes.length > 0;
+  useEffect(() => {
+    const storage = navigator.storage;
+    if (!hasContent || !storage?.persist || !storage.persisted) return;
+    void storage.persisted()
+      .then((already) => already || storage.persist())
+      .then(setPersisted)
+      .catch(() => {});
+  }, [hasContent]);
+
   const preparePwaUpdate = useCallback(async () => {
     const current = queueRef.current;
     if (!current) return { ok: false as const, message: 'canvas is still opening.' };
@@ -1256,7 +1291,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
       if (zoomStep && !plainShortcutBlocked({
         defaultPrevented: event.defaultPrevented,
         composing: event.isComposing,
-        repeat: event.repeat,
+        repeat: false,
         meta: event.metaKey,
         ctrl: event.ctrlKey,
         alt: event.altKey,
@@ -1268,6 +1303,9 @@ function BoardSurface({ session }: { session: SessionProps }) {
         blocked: false,
       })) {
         event.preventDefault();
+        // A held key repeats faster than is comfortable to zoom, so steps are spaced out.
+        if (event.repeat && event.timeStamp - lastZoomStep.current < 110) return;
+        lastZoomStep.current = event.timeStamp;
         const step = zoomStep === 'in' ? flowRef.current.zoomIn : flowRef.current.zoomOut;
         void step({ duration: cameraDuration(150) }).then(() => {
           const next = canonicalViewportUpdate(blockedRef.current, boardRef.current, flowRef.current.getViewport());
@@ -2315,6 +2353,8 @@ function BoardSurface({ session }: { session: SessionProps }) {
     try {
       const bytes = await buildArchive(captured.board, captured.assets, new Date().toISOString());
       downloadBytes(bytes, archiveFilename(captured.board.title));
+      recordExport(browserStorage(), captured.board.id, Date.now());
+      setReminder(null);
       setConfirming(pending.thenClear ? { kind: 'exported-clear' } : null);
       setProjectOpen(false);
     } catch (error) {
@@ -2366,6 +2406,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
     replaceSelection([]);
     replaceEdgeSelection([]);
     setUrlEpoch((value) => value + 1);
+    setReminder(null);
     setStatus('saved');
     setConfirming(null);
     setProjectOpen(false);
@@ -2533,6 +2574,8 @@ function BoardSurface({ session }: { session: SessionProps }) {
     if (changed) rebalanceRef.current();
     handlers.current.onPointerMove(flowRef.current.screenToFlowPosition({ x: event.clientX, y: event.clientY }));
   }, []);
+
+  const canRetrySave = status === 'error' && notice?.source === 'save' && !queue.pendingSummary().suspended;
 
   return (
     <NodeClockProvider now={clock}>
@@ -2835,9 +2878,18 @@ function BoardSurface({ session }: { session: SessionProps }) {
                   publish(next, before, 'save');
                   replaceSelection([]);
                   setUrlEpoch((value) => value + 1);
-                } else if (confirming.kind === 'reload') window.location.reload();
+                } else if (confirming.kind === 'reload') {
+                  leavingRef.current = true;
+                  window.location.reload();
+                }
                 else if (confirming.kind === 'export') void runExport();
-                else if (confirming.kind === 'import') void replaceActive(confirming.board, confirming.assets);
+                else if (confirming.kind === 'import') {
+                  const imported = confirming.board;
+                  void replaceActive(imported, confirming.assets).then(() => {
+                    // The archive it came from is already a backup.
+                    if (boardRef.current.id === imported.id) recordExport(browserStorage(), imported.id, Date.now());
+                  });
+                }
                 else if (confirming.kind === 'exported-clear') {
                   const exported = exportHold.current;
                   if (!exported || !exportedBoardIsCurrent(exported.key, boardRef.current)) {
@@ -2903,7 +2955,12 @@ function BoardSurface({ session }: { session: SessionProps }) {
         )}
         {notice ? (
           <div className={notice.ephemeral ? 'banner is-summary' : 'banner'} role="alert">
-            <p>{notice.text}</p>
+            <p>{notice.text}{canRetrySave ? ' Your changes are still open here, and canvas keeps trying to save them.' : ''}</p>
+            {canRetrySave ? (
+              <button type="button" onClick={() => queue.retryNow()}>
+                Try again
+              </button>
+            ) : null}
             <button type="button" onClick={() => setNotice(null)}>
               Dismiss
             </button>
@@ -3058,7 +3115,31 @@ function BoardSurface({ session }: { session: SessionProps }) {
           />
         )}
         {chromeHidden ? null : <Coordinates ref={coordinatesRef} selection={selectionLabel} />}
-        <PwaUpdateNotice prepareUpdate={preparePwaUpdate} />
+        <PwaUpdateNotice prepareUpdate={preparePwaUpdate}>
+          {reminder && !readOnly ? (
+            <aside className="pwa-notice nodrag nopan" role="status" aria-label="Backup reminder">
+              <p>
+                <strong>Time for a backup</strong>{' '}
+                {reminder.days === null
+                  ? 'This browser has no record of exporting this board.'
+                  : `You last exported this board ${reminder.days} days ago.`}
+              </p>
+              <small>The board lives only in this browser. An exported ZIP is your spare copy.</small>
+              <div>
+                <button type="button" onClick={() => void stageExport(false)}>Export</button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    snoozeBackupReminder(browserStorage(), boardRef.current.id, Date.now());
+                    setReminder(null);
+                  }}
+                >
+                  Later
+                </button>
+              </div>
+            </aside>
+          ) : null}
+        </PwaUpdateNotice>
         {pdfNodeId ? (
           <Suspense fallback={<div className="pdf-layer"><div className="pdf-viewer" role="dialog" aria-label="Opening PDF"><p className="pdf-note">Opening PDF…</p></div></div>}>
             <PdfViewer

@@ -1,11 +1,13 @@
 /// <reference types="vite-plugin-pwa/react" />
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 
 export function PwaUpdateNotice({
   prepareUpdate,
+  children,
 }: {
   prepareUpdate: () => Promise<{ ok: true } | { ok: false; message: string }>;
+  children?: ReactNode;
 }) {
   const approved = useRef(false);
   const [detail, setDetail] = useState<string | null>(null);
@@ -41,6 +43,7 @@ export function PwaUpdateNotice({
 
   return (
     <div className="pwa-stack">
+      {children}
       {needRefresh ? (
         <aside className="pwa-notice nodrag nopan" role="status" aria-label="Update available">
           <p><strong>Update available</strong> A new version of canvas is ready.</p>

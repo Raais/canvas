@@ -5,6 +5,9 @@ import type { AssetRecord, Board } from '../domain/types';
 
 export type SaveStatus = 'saving' | 'saved' | 'unsaved' | 'error';
 
+/** Waits between automatic attempts after a failed save. The last one repeats. */
+const RETRY_DELAYS = [2_000, 5_000, 15_000, 30_000, 60_000];
+
 export class SaveQueue {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private writing = false;
@@ -15,12 +18,15 @@ export class SaveQueue {
   private expected: StoredExpectation | null = null;
   private upserts = new Map<string, AssetRecord>();
   private deleteIds = new Set<string>();
+  private stored: Board | null = null;
+  private failures = 0;
 
   constructor(
     private readonly database: CanvasDatabase,
     private readonly getBoard: () => Board,
     private readonly onStatus: (status: SaveStatus, message?: string) => void,
     private readonly onPersisted?: (board: Board) => void,
+    private readonly retryDelays: readonly number[] = RETRY_DELAYS,
   ) {}
 
   adopt(board: Board): void {
@@ -28,6 +34,8 @@ export class SaveQueue {
     this.suspended = false;
     this.recoverable = null;
     this.inflight = null;
+    this.stored = board;
+    this.failures = 0;
     this.discardPending();
   }
 
@@ -63,6 +71,24 @@ export class SaveQueue {
 
   hasUnpersisted(): boolean {
     return this.dirty || this.upserts.size > 0 || this.deleteIds.size > 0 || this.recoverable !== null || this.inflight !== null;
+  }
+
+  /** Unsaved work worth interrupting someone for. A camera move alone is not. */
+  hasUnsavedEdits(): boolean {
+    if (!this.hasUnpersisted()) return false;
+    if (this.recoverable || this.upserts.size > 0 || this.deleteIds.size > 0) return true;
+    return this.stored === null || contentChanged(this.stored, this.getBoard());
+  }
+
+  /** Writes waiting work now instead of after its delay. Does nothing when all is saved. */
+  flushPending(): void {
+    if (this.suspended) return;
+    if (!this.dirty && this.upserts.size === 0 && this.deleteIds.size === 0) return;
+    if (this.timer !== null) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    void this.flush();
   }
 
   resume(): void {
@@ -146,7 +172,13 @@ export class SaveQueue {
     void this.flush();
   }
 
-  private async flush(): Promise<void> {
+  /** Someone asked for another attempt, so the waits start over too. */
+  retryNow(): void {
+    this.failures = 0;
+    this.saveNow();
+  }
+
+  private async flush(automatic = false): Promise<void> {
     if (this.writing || this.suspended || !this.expected) return;
     this.writing = true;
     try {
@@ -162,6 +194,8 @@ export class SaveQueue {
         try {
           await writeBoardSnapshot(this.database, captured, plan.upserts, plan.deleteIds, expected);
           this.inflight = null;
+          this.stored = captured;
+          this.failures = 0;
           this.expected = { id: captured.id, revision: captured.revision };
           if (preferProtectedBoard(captured, this.getBoard()) !== captured) this.dirty = true;
           this.onPersisted?.(captured);
@@ -176,10 +210,23 @@ export class SaveQueue {
       }
       if (!this.suspended) this.onStatus('saved');
     } catch (error) {
-      this.onStatus('error', errorMessage(error));
+      // An automatic attempt stays quiet so a dismissed message does not keep coming back.
+      this.onStatus('error', automatic ? undefined : errorMessage(error));
+      this.retryLater();
     } finally {
       this.writing = false;
     }
+  }
+
+  private retryLater(): void {
+    if (this.suspended || this.timer !== null) return;
+    const delay = this.retryDelays[Math.min(this.failures, this.retryDelays.length - 1)];
+    if (delay === undefined) return;
+    this.failures += 1;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      void this.flush(true);
+    }, delay);
   }
 
   private restoreUncommitted(plan: { upserts: AssetRecord[]; deleteIds: string[] }): void {
@@ -192,6 +239,15 @@ export class SaveQueue {
     }
     this.dirty = true;
   }
+}
+
+function contentChanged(stored: Board, current: Board): boolean {
+  const keys = new Set([...Object.keys(stored), ...Object.keys(current)] as Array<keyof Board>);
+  for (const key of keys) {
+    if (key === 'viewport' || key === 'revision' || key === 'updatedAt') continue;
+    if (stored[key] !== current[key]) return true;
+  }
+  return false;
 }
 
 export function errorMessage(error: unknown): string {

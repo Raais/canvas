@@ -13,7 +13,7 @@ export const HOTKEY_GROUPS: HotkeyGroup[] = [
       { keys: [['mod', 'K']], what: 'Search' },
       { keys: [['P']], what: 'Pen' },
       { keys: [['E']], what: 'Eraser' },
-      { keys: [['['], [']']], what: 'Zoom out or in one step' },
+      { keys: [['['], [']']], what: 'Zoom out or in one step, or hold to keep going' },
       { keys: [['Space']], what: 'Hold and drag to pan, also while drawing' },
       { keys: [['Esc']], what: 'Back to Select, or close what is open' },
     ],
