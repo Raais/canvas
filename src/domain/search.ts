@@ -1,6 +1,6 @@
 import { worldBounds } from './geometry';
 import { isProtectedTextNode } from './text-protection';
-import type { BoardNode, Rect, StepNode } from './types';
+import type { BoardNode, Rect, SavedView, StepNode } from './types';
 
 /** What search can find in a step. Its result is not part of the board. */
 export type ReadStep = (step: StepNode) => { title: string; body: string };
@@ -8,6 +8,7 @@ export type ReadStep = (step: StepNode) => { title: string; body: string };
 const unreadStep: ReadStep = () => ({ title: 'Step', body: '' });
 
 export const SEARCH_LIMIT = 25;
+const VIEW_LIMIT = 8;
 
 export type SearchHit = {
   id: string;
@@ -19,13 +20,14 @@ export type SearchHit = {
 };
 
 export type SearchResult = {
+  /** A node's id, or for a saved view the id from `viewResultId`. */
   id: string;
-  kind: 'text' | 'group' | 'image' | 'file' | 'website' | 'voice' | 'suitcase' | 'step';
+  kind: 'text' | 'group' | 'image' | 'file' | 'website' | 'voice' | 'suitcase' | 'step' | 'view';
   title: string;
   snippet: string;
   parentLabel: string | null;
   score: number;
-  section: 'date' | 'content';
+  section: 'view' | 'date' | 'content';
 };
 
 export type SearchOutcome = {
@@ -150,6 +152,31 @@ export function rankContent(index: readonly IndexedNode[], query: string): Searc
 
 export function searchNodes(index: readonly IndexedNode[], query: string): SearchHit[] {
   return rankContent(index, query).slice(0, SEARCH_LIMIT);
+}
+
+/** Views are listed above the notes, so a loose match, with only the letters in order, is not enough. */
+export function searchViews(views: readonly SavedView[], query: string): SearchResult[] {
+  const folded = fold(query.trim());
+  if (!folded) return [];
+  const tokens = folded.split(/\s+/);
+  return views
+    .map((view): SearchResult => ({
+      id: viewResultId(view),
+      kind: 'view',
+      title: view.name,
+      snippet: '',
+      parentLabel: null,
+      score: scoreField(folded, tokens, fold(view.name), 1),
+      section: 'view',
+    }))
+    .filter((result) => result.score >= 500)
+    .sort((left, right) => right.score - left.score)
+    .slice(0, VIEW_LIMIT);
+}
+
+/** Keeps views apart from nodes in one list of results. */
+export function viewResultId(view: SavedView): string {
+  return `view:${view.id}`;
 }
 
 export function noteTitle(text: string): string {

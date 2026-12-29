@@ -71,7 +71,7 @@ import { connectNodes, deleteEdges, hasUndirectedLink } from '../domain/graph';
 import { cameraDuration, createZoomSteps, farthestZoom, frameViewport, noteJumpZoom, revealChange } from '../domain/camera';
 import { setEdgeLabel, setEdgeStyle } from '../domain/relationships';
 import { editSavedView, recallViewport } from '../domain/saved-views';
-import { centerOf, contentSignature, resultBounds, type SearchOutcome } from '../domain/search';
+import { centerOf, contentSignature, resultBounds, viewResultId, type SearchOutcome } from '../domain/search';
 import { classifyXray, clearedXrayLens, xrayLensActive } from '../domain/xray';
 import {
   applyContentDeletion,
@@ -2082,8 +2082,8 @@ function BoardSurface({ session }: { session: SessionProps }) {
   );
   const searchOutcome = useMemo<SearchOutcome>(() => {
     if (!searchModule || !contentIndex) return { results: [], matchIds: [], notice: searchOpen && searchQuery.trim() ? 'Search is loading.' : null, dateLabel: null };
-    return searchModule.queryBoard(board.nodes, contentIndex, searchQuery, clock);
-  }, [searchModule, contentIndex, searchQuery, clock, searchKey, searchOpen]);
+    return searchModule.queryBoard(board.nodes, contentIndex, searchQuery, clock, board.savedViews);
+  }, [searchModule, contentIndex, searchQuery, clock, searchKey, searchOpen, board.savedViews]);
   const searchReady = Boolean(searchModule && contentIndex);
   const xrayLens = xrayLensActive(xrayEnabled, searchQuery, searchOutcome.notice, searchReady);
   xrayLensRef.current = xrayLens;
@@ -2134,6 +2134,13 @@ function BoardSurface({ session }: { session: SessionProps }) {
     const start = flowRef.current.flowToScreenPosition({ x: bounds.x, y: bounds.y });
     const end = flowRef.current.flowToScreenPosition({ x: bounds.x + bounds.width, y: bounds.y + bounds.height });
     if (start.x < pane.left || start.y < pane.top || end.x > pane.right || end.y > pane.bottom) frameNode(id);
+  }
+
+  function jumpToResult(id: string) {
+    const view = boardRef.current.savedViews.find((entry) => viewResultId(entry) === id);
+    if (!view) return jumpToNode(id);
+    recallSavedView(view);
+    closeSearch();
   }
 
   function jumpToNode(id: string) {
@@ -3224,7 +3231,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
             onQuery={setSearchQuery}
             onXray={setXrayEnabled}
             onShowConnections={setXrayConnections}
-            onJump={jumpToNode}
+            onJump={jumpToResult}
             onClose={closeSearch}
           />
         ) : null}

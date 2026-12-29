@@ -15,7 +15,7 @@ The first board follows the system's light or dark theme. The sun and moon butto
 - Choose dark or light for the open board. The choice is saved with the board and restored from a ZIP archive. The first board starts with the system's theme, and clearing the board keeps the current one. After that, the operating system does not change it.
 - Flip an image horizontally or vertically. The original image bytes stay unchanged. Rotate turns the picture inside its frame.
 - Draw an undirected link by dragging from one handle to another. A new link remembers its rest length and does not pull until it is stretched. Select one link to give it a short label, or to draw it solid, dashed, or as a red string. The label and style do not change the tether.
-- Press Cmd+K or Ctrl+K, or the search icon, to find note text, group labels, and dates. Search stays in this browser and is not saved.
+- Press Cmd+K or Ctrl+K, or the search icon, to find note text, group labels, saved views, and dates. Search stays in this browser and is not saved.
 - Save the current camera as a named view and return to it later. Views are part of the board, and they stay put when a note edit is undone.
 - Group notes from a selection or with the Frame tool. Groups stay flat, move as one body, and keep their children at the same world position when grouped or ungrouped.
 - Undo and redo recent edits until the page reloads. If the change is off-screen, the view moves to it. History is not stored in IndexedDB.
@@ -50,7 +50,7 @@ A text note's date is the last time its text actually changed. Moving, resizing,
 
 ## Search
 
-Ctrl+K still ranks note titles, note text, file names, website titles, website addresses, and group labels locally, including short prefixes and small typos, through MiniSearch plus a substring pass. Drawings are ink, so they are left out of text search and date search. A query that is also a date, such as `today`, `yesterday`, `last friday`, `june`, `june 2025`, `14/11`, or `2025`, lists dated text, image, file, and website notes in that range and content matches underneath. `edited:yesterday` searches dates only. Groups never match a date. `may need fixing` stays a text search. Date matches can focus an image. Search is downloaded with the app and works offline.
+Ctrl+K still ranks note titles, note text, file names, website titles, website addresses, and group labels locally, including short prefixes and small typos, through MiniSearch plus a substring pass. Drawings are ink, so they are left out of text search and date search. A query that is also a date, such as `today`, `yesterday`, `last friday`, `june`, `june 2025`, `14/11`, or `2025`, lists dated text, image, file, and website notes in that range and content matches underneath. `edited:yesterday` searches dates only. Groups never match a date. Saved views whose name contains what you typed are listed first, and choosing one moves the camera there. `may need fixing` stays a text search. Date matches can focus an image. Search is downloaded with the app and works offline.
 
 ## Node physics
 

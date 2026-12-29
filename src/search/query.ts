@@ -7,13 +7,14 @@ import {
   fold,
   noteTitle,
   rankContent,
+  searchViews,
   type ReadStep,
   type SearchHit,
   type SearchOutcome,
   type SearchResult,
 } from '../domain/search';
 import { isProtectedTextNode } from '../domain/text-protection';
-import type { BoardNode } from '../domain/types';
+import type { BoardNode, SavedView } from '../domain/types';
 import { interpretDateQuery } from './date-query';
 
 export { contentSignature };
@@ -41,7 +42,14 @@ export function buildContentIndex(nodes: readonly BoardNode[], readStep?: ReadSt
   return { legacy, mini };
 }
 
-export function queryBoard(nodes: readonly BoardNode[], index: ContentIndex, raw: string, now: Date): SearchOutcome {
+/** `matchIds` holds only nodes, so views never affect X-ray. */
+export function queryBoard(nodes: readonly BoardNode[], index: ContentIndex, raw: string, now: Date, views: readonly SavedView[] = []): SearchOutcome {
+  const outcome = queryNodes(nodes, index, raw, now);
+  const found = searchViews(views, raw);
+  return found.length === 0 ? outcome : { ...outcome, results: [...found, ...outcome.results] };
+}
+
+function queryNodes(nodes: readonly BoardNode[], index: ContentIndex, raw: string, now: Date): SearchOutcome {
   const interpreted = interpretDateQuery(raw, now);
   if (interpreted.invalid) return { results: [], matchIds: [], notice: 'That date was not recognized.', dateLabel: null };
   const content = interpreted.dateOnly || !interpreted.content.trim()
