@@ -2,7 +2,6 @@ import { useReactFlow } from '@xyflow/react';
 import {
   Bookmark,
   Check,
-  CircleDashed,
   Eraser,
   Frame,
   FilePlus2,
@@ -14,6 +13,7 @@ import {
   MousePointer2,
   Pencil,
   Redo2,
+  Save,
   StickyNote,
   Sun,
   TriangleAlert,
@@ -45,7 +45,7 @@ const STATUS_LABEL: Record<SaveStatus, string> = {
 const STATUS_ICON: Record<SaveStatus, LucideIcon> = {
   saving: LoaderCircle,
   saved: Check,
-  unsaved: CircleDashed,
+  unsaved: Save,
   error: TriangleAlert,
 };
 
