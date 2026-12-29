@@ -1,7 +1,7 @@
 import { createInterface } from 'node:readline';
 import { ARRANGE_FIELDS } from '../src/automation/arrange';
 import { commandGuide, MAX_BATCH } from '../src/automation/commands';
-import { VIEW_IMAGE_FIELDS } from '../src/automation/canvas-api';
+import { TRANSFORM_FIELDS, VIEW_IMAGE_FIELDS } from '../src/automation/canvas-api';
 import { DIAGRAM_FIELDS, DIAGRAM_LINK_FIELDS, DIAGRAM_NOTE_FIELDS } from '../src/automation/diagram';
 import { fieldsSchema } from '../src/automation/fields';
 import { FIND_FIELDS } from '../src/automation/find';
@@ -85,6 +85,7 @@ const BASIC_TOOLS = [
 
 const diagramSchema = fieldsSchema(DIAGRAM_FIELDS);
 const arrangeSchema = fieldsSchema(ARRANGE_FIELDS);
+const transformSchema = fieldsSchema(TRANSFORM_FIELDS);
 
 const RICH_TOOLS = [
   {
@@ -111,6 +112,11 @@ const RICH_TOOLS = [
     name: 'arrange',
     description: 'Tidy or reposition nodes that already exist, without working out any coordinates. One undo step. Returns the new positions, and warnings about overlaps.\n\nExamples: {"version":"...","layout":"tree","root":"<id>"} or {"version":"...","layout":"beside","ids":["<id>"],"of":"<id>","side":"below"}',
     inputSchema: { ...arrangeSchema, properties: { version: VERSION_FIELD, ...arrangeSchema.properties }, required: ['version', ...arrangeSchema.required] },
+  },
+  {
+    name: 'transform',
+    description: 'Run one function on the text of a note, mirror or live step, once: letter case, sorting lines, Base64, JSON, hashes and more. Exact, so prefer it over working out such results yourself. By default it only returns the result. For a result that stays up to date use apply with create_step instead.\n\nExample: {"id":"<id>","function":"json-field","option":"user.email"}',
+    inputSchema: { ...transformSchema, properties: { ...transformSchema.properties, version: { ...VERSION_FIELD, description: `Needed when output is note or replace. ${VERSION_FIELD.description}` } } },
   },
 ];
 

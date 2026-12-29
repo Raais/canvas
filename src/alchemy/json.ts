@@ -4,6 +4,11 @@
  */
 type Json = string | { items: Json[] } | { entries: Array<{ key: string; value: Json }> };
 
+/** A problem with the input, worded for the person using the function. */
+export class InputError extends Error {}
+
+export const TOO_LONG = 'The result is too long.';
+
 const TOKEN = /"[^"\\]*(?:\\.[^"\\]*)*"|[{}[\],:]|[^\s{}[\],:"]+/g;
 const INDENT = '  ';
 
@@ -39,15 +44,36 @@ export function readJson(text: string): Json {
   return value();
 }
 
-export function formatJson(json: Json, indent = ''): string {
-  if (typeof json === 'string') return json;
-  const inner = indent + INDENT;
-  if ('items' in json) {
-    if (json.items.length === 0) return '[]';
-    return `[\n${json.items.map((item) => inner + formatJson(item, inner)).join(',\n')}\n${indent}]`;
-  }
-  if (json.entries.length === 0) return '{}';
-  return `{\n${json.entries.map(({ key, value }) => `${inner}${key}: ${formatJson(value, inner)}`).join(',\n')}\n${indent}}`;
+/** Indentation can make deeply nested JSON many times longer, so the limit is checked while writing. */
+export function formatJson(json: Json, limit = Infinity): string {
+  const parts: string[] = [];
+  let length = 0;
+  const add = (part: string) => {
+    length += part.length;
+    if (length > limit) throw new InputError(TOO_LONG);
+    parts.push(part);
+  };
+  const write = (value: Json, indent: string) => {
+    if (typeof value === 'string') return add(value);
+    const inner = indent + INDENT;
+    const isList = 'items' in value;
+    const count = isList ? value.items.length : value.entries.length;
+    if (count === 0) return add(isList ? '[]' : '{}');
+    add(isList ? '[' : '{');
+    for (let index = 0; index < count; index += 1) {
+      add(`${index > 0 ? ',' : ''}\n${inner}`);
+      if (isList) write(value.items[index] ?? '', inner);
+      else {
+        const entry = value.entries[index];
+        if (!entry) continue;
+        add(`${entry.key}: `);
+        write(entry.value, inner);
+      }
+    }
+    add(`\n${indent}${isList ? ']' : '}'}`);
+  };
+  write(json, '');
+  return parts.join('');
 }
 
 export function minifyJson(json: Json): string {

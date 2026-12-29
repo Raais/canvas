@@ -31,7 +31,7 @@ export function planCopy(board: Board, selected: readonly string[], unlockedText
     }
     case 'step': {
       const result = steps?.get(node.id);
-      if (!result?.ok) return { kind: 'none', reason: 'This step has no result yet.' };
+      if (!result?.ok) return { kind: 'none', reason: result?.pending ? result.error : 'This step has no result yet.' };
       return result.text ? { kind: 'text', text: result.text, done: 'Result copied.' } : { kind: 'none', reason: 'The result of this step is empty.' };
     }
     default:

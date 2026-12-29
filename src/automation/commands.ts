@@ -1,5 +1,6 @@
 import { NOTE_FUNCTIONS } from '../alchemy/functions';
-import { addStep, connectStep, disconnectStep, inputProblem, setStepFunction } from '../alchemy/steps';
+import { changedSteps, NO_RESULTS, type StepResults } from '../alchemy/run-steps';
+import { addStep, connectStep, disconnectStep, freezeStep, inputProblem, setStepFunction } from '../alchemy/steps';
 import {
   addDrawing,
   addNodes,
@@ -42,6 +43,9 @@ type Outcome = Board | Failure;
 
 type Context = {
   now: string;
+  /** The board as it was before this batch. `results` belong to it. */
+  before: Board;
+  results: StepResults;
   /** Lets later commands in the same batch use `ref` in place of the generated id. */
   name(ref: string | undefined, id: string): void;
 };
@@ -176,6 +180,18 @@ export const COMMANDS: Record<string, Command> = {
       if (args.input === undefined) return next;
       const problem = inputProblem(next, node.id, args.input);
       return problem ? { error: problem } : connectStep(next, node.id, args.input, context.now);
+    },
+  }),
+
+  freeze_step: command({
+    about: 'Turn a live step into a normal note that keeps its current result and its id. Steps that read it keep working. Fails while the step has no result.',
+    fields: { id: { type: 'id', about: 'Step.' } },
+    run(board, args, context) {
+      if (findNode(board, args.id)?.kind !== 'step') return missing(args.id, 'a live step');
+      if (changedSteps(context.before.nodes, board.nodes).has(args.id)) return { error: 'This batch changes what that step shows. Freeze it in a separate call.' };
+      const result = context.results.get(args.id);
+      if (!result?.ok) return { error: `That step has no result to keep. ${result?.error ?? ''}`.trim() };
+      return freezeStep(board, args.id, result, context.now);
     },
   }),
 
@@ -502,7 +518,7 @@ export type BatchResult =
   | { ok: false; error: string };
 
 /** Runs every command or none of them. The board passed in is never modified. */
-export function applyCommands(board: Board, batch: unknown, now = new Date().toISOString()): BatchResult {
+export function applyCommands(board: Board, batch: unknown, now = new Date().toISOString(), results: StepResults = NO_RESULTS): BatchResult {
   if (!Array.isArray(batch) || batch.length === 0) return { ok: false, error: 'Send a list with at least one command.' };
   if (batch.length > MAX_BATCH) return { ok: false, error: `Send at most ${MAX_BATCH} commands at a time.` };
   const refs = new Map<string, string>();
@@ -519,7 +535,7 @@ export function applyCommands(board: Board, batch: unknown, now = new Date().toI
     if (typeof values.ref === 'string' && (refs.has(values.ref) || hasId(current, values.ref))) {
       return fail(`ref "${values.ref}" is already in use.`);
     }
-    const next = spec.run(current, values, { now, name: (ref, id) => { if (ref) refs.set(ref, id); } });
+    const next = spec.run(current, values, { now, before: board, results, name: (ref, id) => { if (ref) refs.set(ref, id); } });
     if ('error' in next) return fail(`${entry.command}: ${next.error}`);
     const ids = newIds(current, next);
     if (ids.length > 0) created.push({ command: index, ids });

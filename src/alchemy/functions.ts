@@ -1,4 +1,4 @@
-import { childOf, formatJson, minifyJson, readJson, readPath, sortJsonKeys } from './json';
+import { childOf, formatJson, InputError, minifyJson, readJson, readPath, sortJsonKeys, TOO_LONG } from './json';
 
 /** How a note should show the result. `keep` uses the format of the original note, `guess` looks at the result. */
 export type ResultFormat = 'keep' | 'plain' | 'json' | 'guess';
@@ -15,18 +15,19 @@ export type NoteFunction = {
   option?: { label: string; placeholder: string };
   /** False when it gives a different result every time, which does not suit a live step. */
   live?: false;
-  run: (text: string, option: string) => string | Promise<string>;
+  /** `limit` is the longest useful result, for functions that can grow text a lot. */
+  run: (text: string, option: string, limit: number) => string | Promise<string>;
 };
 
 export type Outcome = { ok: true; text: string } | { ok: false; error: string };
 
-/** A problem with the input, worded for the person using the function. */
-class InputError extends Error {}
+const RESULT_LIMIT = 20_000_000;
 
 /** Runs one function. Bad input gives an error message instead of throwing. */
-export async function runFunction(fn: NoteFunction, text: string, option = ''): Promise<Outcome> {
+export async function runFunction(fn: NoteFunction, text: string, option = '', limit = RESULT_LIMIT): Promise<Outcome> {
   try {
-    return { ok: true, text: await fn.run(text, option) };
+    const result = await fn.run(text, fn.option ? option : '', limit);
+    return result.length > limit ? { ok: false, error: TOO_LONG } : { ok: true, text: result };
   } catch (error) {
     if (error instanceof InputError) return { ok: false, error: error.message };
     return { ok: false, error: 'This function could not handle the text.' };
@@ -171,10 +172,10 @@ function decodeHtml(text: string): string {
 type JsonTree = ReturnType<typeof readJson>;
 
 /** Accepts JSON inside a ``` block, which is how it is often pasted. */
-const onJson = (write: (json: JsonTree, option: string) => string) => (text: string, option: string) => {
+const onJson = (write: (json: JsonTree, option: string, limit: number) => string) => (text: string, option: string, limit: number) => {
   const source = /^\s*```[^\n]*\n([\s\S]*?)\n?```\s*$/.exec(text)?.[1] ?? text;
   try {
-    return write(readJson(source), option);
+    return write(readJson(source), option, limit);
   } catch (error) {
     if (error instanceof InputError) throw error;
     if (error instanceof RangeError) throw new InputError('This JSON is nested too deeply.');
@@ -183,7 +184,7 @@ const onJson = (write: (json: JsonTree, option: string) => string) => (text: str
 };
 
 /** Text comes out without its quotes, everything else as JSON. */
-function extractField(json: JsonTree, path: string): string {
+function extractField(json: JsonTree, path: string, limit: number): string {
   if (!path.trim()) throw new InputError('Type which field to take, such as user.email or items[0].');
   const parts = readPath(path);
   if (!parts) throw new InputError('This path is not valid. Write it like user.email or items[0].name.');
@@ -193,7 +194,7 @@ function extractField(json: JsonTree, path: string): string {
     if (next === undefined) throw new InputError(`There is no "${part}" in ${index === 0 ? 'this JSON' : parts.slice(0, index).join('.')}.`);
     value = next;
   });
-  return typeof value === 'string' && value.startsWith('"') ? (JSON.parse(value) as string) : formatJson(value);
+  return typeof value === 'string' && value.startsWith('"') ? (JSON.parse(value) as string) : formatJson(value, limit);
 }
 
 // Other
@@ -259,9 +260,9 @@ export const NOTE_FUNCTIONS: readonly NoteFunction[] = [
   { id: 'html', name: 'HTML encode', group: 'Encoding', about: 'Make text safe inside HTML', words: 'entities escape', format: 'plain', run: encodeHtml },
   { id: 'html-decode', name: 'HTML decode', group: 'Encoding', about: 'Turn &amp; and similar back into text', words: 'entities unescape', format: 'guess', run: decodeHtml },
 
-  { id: 'json-format', name: 'Format JSON', group: 'JSON', about: 'One value per line, indented', words: 'pretty beautify indent', format: 'json', run: onJson(formatJson) },
+  { id: 'json-format', name: 'Format JSON', group: 'JSON', about: 'One value per line, indented', words: 'pretty beautify indent', format: 'json', run: onJson((json, _option, limit) => formatJson(json, limit)) },
   { id: 'json-minify', name: 'Minify JSON', group: 'JSON', about: 'As short as possible', words: 'compact compress', format: 'json', run: onJson(minifyJson) },
-  { id: 'json-sort', name: 'Sort JSON keys', group: 'JSON', about: 'Keys A to Z at every level', words: 'order alphabetical', format: 'json', run: onJson((json) => formatJson(sortJsonKeys(json))) },
+  { id: 'json-sort', name: 'Sort JSON keys', group: 'JSON', about: 'Keys A to Z at every level', words: 'order alphabetical', format: 'json', run: onJson((json, _option, limit) => formatJson(sortJsonKeys(json), limit)) },
   { id: 'json-field', name: 'Extract field', group: 'JSON', about: 'Take one value out of JSON', words: 'path get pick value query', format: 'guess', option: { label: 'Field', placeholder: 'user.items[0].email' }, run: onJson(extractField) },
 
   { id: 'md5', name: 'MD5', group: 'Other', about: 'Checksum. Not safe for security', words: 'hash digest', format: 'plain', run: async (text) => (await import('./md5')).md5(toBytes(text)) },

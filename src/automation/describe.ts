@@ -38,7 +38,7 @@ export function describeNode(board: Board, node: BoardNode, textLimit: number, r
         input: node.inputId ?? null,
         ...(node.option ? { option: node.option } : {}),
         ...(result?.ok ? { result: result.text.slice(0, textLimit), ...(result.text.length > textLimit ? { resultLength: result.text.length } : {}) } : {}),
-        ...(result && !result.ok ? { problem: result.error } : {}),
+        ...(result && !result.ok ? (result.pending ? { pending: true } : { problem: result.error }) : {}),
       };
     }
     case 'group':

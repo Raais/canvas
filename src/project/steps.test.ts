@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { findFunction, runFunction } from '../alchemy/functions';
-import { createStepRunner, runSteps, STEP_TEXT_LIMIT, type StepResults } from '../alchemy/run-steps';
+import { createStepRunner, isPending, runSteps, shownResult, STEP_TEXT_LIMIT, STEP_TOTAL_LIMIT, type StepResults } from '../alchemy/run-steps';
 import { applyCommands } from '../automation/commands';
+import { callCanvas } from '../automation/canvas-api';
 import { describeNode } from '../automation/describe';
+import { headlessCanvas } from '../automation/headless';
 import { findOnBoard } from '../automation/find';
 import { createInputProjection, createNodeProjection } from '../components/flow-projection';
 import { addStep, connectStep, disconnectStep, freezeStep, inputLines, inputProblem, setStepFunction, stepReader, toggleStep } from '../alchemy/steps';
@@ -99,11 +101,12 @@ describe('running steps', () => {
     await settle();
     runner.update(board.nodes.map((node) => ({ ...node, x: node.x + 10 })));
     await settle();
-    expect(seen).toHaveLength(1);
+    // Once as updating, once with the result.
+    expect(seen).toHaveLength(2);
     runner.update(updateText(board, 'note', 'hi ').nodes);
     await settle();
-    expect(seen).toHaveLength(2);
-    expect(seen[1]!.get('s')).toEqual({ ok: true, text: 'HI ', look: { presentation: 'text' } });
+    expect(seen).toHaveLength(4);
+    expect(seen[3]!.get('s')).toEqual({ ok: true, text: 'HI ', look: { presentation: 'text' } });
     runner.update(boardWith('hi').nodes);
     await settle();
     expect(seen.at(-1)!.size).toBe(0);
@@ -218,5 +221,149 @@ describe('steps in the rest of canvas', () => {
     expect((await resultsOf(changed.board))[one]).toBe('7');
     expect((await resultsOf(changed.board))[two]).toContain('Not connected');
     expect(applyCommands(made.board, [{ command: 'create_step', input: 'note', function: 'shuffle' }]).ok).toBe(false);
+  });
+});
+
+describe('results that are out of date', () => {
+  const settle = (ms = 15) => new Promise((resolve) => setTimeout(resolve, ms));
+  const protect = (board: Board): Board => ({ ...board, nodes: board.nodes.map((node) => (node.id === 'note' ? { ...node, text: '', protection: {} as never } : node)) });
+
+  test('cannot be copied, frozen, found or read, but stay visible', async () => {
+    const runner = createStepRunner(() => {});
+    const board = boardWith('old', step('a', 'upper', 'note'), step('b', 'reverse', 'a'), step('other', 'upper'));
+    runner.update(board.nodes);
+    await settle();
+    const edited = updateText(board, 'note', 'new');
+    runner.update(edited.nodes, 40);
+    const results = runner.results();
+    expect([isPending(results.get('a')), isPending(results.get('b')), isPending(results.get('other'))]).toEqual([true, true, false]);
+    expect(shownResult(results.get('b'))?.text).toBe('DLO');
+    expect(planCopy(edited, ['a'], () => undefined, results).kind).toBe('none');
+    expect(freezeStep(edited, 'a', results.get('a'))).toBe(edited);
+    expect(stepReader(results)(findNode(edited, 'a') as StepNode).body).toBe('');
+    expect(describeNode(edited, findNode(edited, 'a')!, 2000, results).pending).toBe(true);
+    expect(describeNode(edited, findNode(edited, 'a')!, 2000, results).result).toBe(undefined);
+    await settle(70);
+    expect(shownResult(runner.results().get('b'))?.text).toBe('WEN');
+    runner.stop();
+  });
+
+  test('disappear at once when the note becomes protected', async () => {
+    const runner = createStepRunner(() => {});
+    const board = boardWith('secret', step('a', 'upper', 'note'), step('b', 'reverse', 'a'));
+    runner.update(board.nodes);
+    await settle();
+    // Also when it happens while an earlier edit is still waiting.
+    runner.update(updateText(board, 'note', 'secret2').nodes, 40);
+    runner.update(protect(board).nodes, 40);
+    expect(JSON.stringify([...runner.results()]).toLowerCase().includes('secret')).toBe(false);
+    expect(JSON.stringify([...runner.results()]).includes('TERCES')).toBe(false);
+    await settle(70);
+    expect(runner.results().get('a')).toEqual({ ok: false, error: 'A protected note cannot be used in a live step.', waiting: false });
+    runner.stop();
+  });
+
+  test('settle skips the typing delay, and gives up when changes never stop', async () => {
+    const runner = createStepRunner(() => {});
+    let board = boardWith('one', step('a', 'upper', 'note'));
+    runner.update(board.nodes, 60_000);
+    await runner.settle(() => board.nodes);
+    expect(shownResult(runner.results().get('a'))?.text).toBe('ONE');
+    expect(runner.settle(() => board.nodes)).toBeNull();
+    let count = 0;
+    const started = Date.now();
+    board = updateText(board, 'note', 'x');
+    await runner.settle(() => (board = updateText(board, 'note', `x${(count += 1)}`)).nodes);
+    expect(Date.now() - started < 3000).toBe(true);
+    runner.stop();
+  });
+});
+
+describe('step limits', () => {
+  test('empty text is a value', async () => {
+    const results = await resultsOf(boardWith('   ', step('t', 'trim', 'note'), step('h', 'sha256', 't')));
+    expect(results.t).toBe('');
+    expect(results.h).toBe('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
+  });
+
+  test('deeply nested JSON is stopped while it is written', async () => {
+    const nested = `[${Array.from({ length: 150 }, () => '['.repeat(2000) + ']'.repeat(2000)).join(',')}]`;
+    const started = performance.now();
+    expect((await resultsOf(boardWith(nested, step('s', 'json-format', 'note')))).s).toBe('! The result is too long.');
+    expect(performance.now() - started < 1000).toBe(true);
+  });
+
+  test('all results together have a limit', async () => {
+    const steps = Array.from({ length: 12 }, (_, index) => step(`s${index}`, 'lower', 'note'));
+    const results = Object.values(await resultsOf(boardWith('a'.repeat(STEP_TEXT_LIMIT), ...steps)));
+    expect(results.filter((text) => !text.startsWith('!'))).toHaveLength(STEP_TOTAL_LIMIT / STEP_TEXT_LIMIT);
+    expect(results.at(-1)).toContain('too much text together');
+  });
+
+  test('an outdated run stops before the next function', async () => {
+    let asked = 0;
+    const steps = Array.from({ length: 5 }, (_, index) => step(`s${index}`, 'upper', 'note'));
+    const { cache } = await runSteps(boardWith('hi', ...steps).nodes, new Map(), () => (asked += 1) <= 2);
+    expect(cache.size).toBe(2);
+  });
+
+  test('a field path is not passed to functions without an option', async () => {
+    const outcome = await runFunction(findFunction('json-format')!, '{"a":1}', 'user.email');
+    expect(outcome).toEqual({ ok: true, text: '{\n  "a": 1\n}' });
+  });
+});
+
+describe('AI access to functions', () => {
+  const open = (text: string, ...steps: StepNode[]) => headlessCanvas(boardWith(text, ...steps));
+  const ask = async (api: ReturnType<typeof open>['api'], method: string, params: unknown = {}) => {
+    const reply = await callCanvas(api, method, params);
+    if (!reply.ok) throw new Error(reply.error);
+    return reply as Record<string, any>;
+  };
+
+  test('a read waits for current results', async () => {
+    const { api } = open('hi', step('s', 'upper', 'note'));
+    const { version } = await ask(api, 'find');
+    const edit = await ask(api, 'apply', { version, commands: [{ command: 'edit_note', id: 'note', text: 'new' }] });
+    const direct = api.find({ kind: 'step' }) as Record<string, any>;
+    expect(direct.nodes[0].pending).toBe(true);
+    const read = await ask(api, 'find', { kind: 'step' });
+    expect([read.version, read.nodes[0].result]).toEqual([edit.version, 'NEW']);
+  });
+
+  test('freezes a step, but not one the same batch changes', async () => {
+    const { api, state } = open('hi', step('s', 'upper', 'note'), step('t', 'reverse', 's'));
+    let { version } = await ask(api, 'get_board');
+    const mixed = await callCanvas(api, 'apply', { version, commands: [{ command: 'edit_note', id: 'note', text: 'new' }, { command: 'freeze_step', id: 't' }] });
+    expect(!mixed.ok && mixed.error).toContain('separate call');
+    ({ version } = await ask(api, 'apply', { version, commands: [{ command: 'freeze_step', id: 's' }] }));
+    const note = findNode(state.board, 's');
+    expect(note?.kind === 'text' && note.text).toBe('HI');
+    expect((await ask(api, 'get_board', { ids: ['t'] })).nodes[0].result).toBe('IH');
+  });
+
+  test('transforms once: reply, new note and replace', async () => {
+    const { api, state } = open('{"a":{"b":"x"}}', step('s', 'upper', 'note'));
+    const { version } = await ask(api, 'find');
+    expect((await ask(api, 'transform', { id: 'note', function: 'json-field', option: 'a.b' })).text).toBe('x');
+    expect((await ask(api, 'transform', { id: 's', function: 'json-minify' })).text).toBe('{"A":{"B":"X"}}');
+    expect((await callCanvas(api, 'transform', { id: 'note', function: 'upper', output: 'note' })).ok).toBe(false);
+    const made = await ask(api, 'transform', { id: 'note', function: 'json-field', option: 'a.b', output: 'note', link: true, version });
+    const added = findNode(state.board, made.id);
+    expect(added?.kind === 'text' && added.text).toBe('x');
+    expect(state.board.edges).toHaveLength(1);
+    expect((await callCanvas(api, 'transform', { id: 'note', function: 'upper', output: 'replace', version })).ok).toBe(false);
+    await ask(api, 'transform', { id: 'note', function: 'json-format', output: 'replace', version: made.version });
+    const note = findNode(state.board, 'note');
+    expect(note?.kind === 'text' && note.codeLanguage).toBe('json');
+    expect(state.undone).toHaveLength(2);
+    expect((await callCanvas(api, 'transform', { id: 's', function: 'upper', output: 'replace', version: (await ask(api, 'find')).version })).ok).toBe(false);
+  });
+
+  test('never transforms a protected note', async () => {
+    const board = boardWith('');
+    const { api } = headlessCanvas({ ...board, nodes: board.nodes.map((node) => ({ ...node, protection: {} as never })) } as Board);
+    const reply = await api.transform({ id: 'note', function: 'upper' });
+    expect(!reply.ok && reply.error).toContain('password protected');
   });
 });

@@ -4,21 +4,45 @@ import { lookOfNote, resultLook, type Look } from './look';
 
 /** Longer text would make every edit slow, and a chain of encoders can double it at each step. */
 export const STEP_TEXT_LIMIT = 2_000_000;
+/** What all results on a board may hold together, so many large steps cannot fill the memory. */
+export const STEP_TOTAL_LIMIT = 20_000_000;
+/** How long steps may work before the page gets a turn. */
+const SLICE = 12;
+const SETTLE_LIMIT = 2000;
 
-/** `waiting` means nothing is wrong with the step itself. */
-export type StepResult = { ok: true; text: string; look: Look } | { ok: false; error: string; waiting: boolean };
+type Ready = { ok: true; text: string; look: Look };
+/**
+ * `waiting` means nothing is wrong with the step itself. While `pending`, `last` is the outdated
+ * result. It may only be shown, never copied, saved or sent anywhere.
+ */
+type NotReady = { ok: false; error: string; waiting: boolean; pending?: true; last?: Ready };
+export type StepResult = Ready | NotReady;
 export type StepResults = ReadonlyMap<string, StepResult>;
 
 export const NO_RESULTS: StepResults = new Map();
 
 type Cached = { input: string; look: Look; functionId: string; option: string; result: StepResult };
 
-const waiting = (error: string): StepResult => ({ ok: false, error, waiting: true });
-const failed = (error: string): StepResult => ({ ok: false, error, waiting: false });
+const waiting = (error: string): NotReady => ({ ok: false, error, waiting: true });
+const failed = (error: string): NotReady => ({ ok: false, error, waiting: false });
+const pending = (last?: Ready): NotReady => ({ ok: false, error: 'This step is still updating. Try again in a moment.', waiting: true, pending: true, ...(last ? { last } : {}) });
+
+export function isPending(result: StepResult | undefined): boolean {
+  return result !== undefined && !result.ok && result.pending === true;
+}
+
+/** What to draw: the result, or the outdated one while a new one is on its way. */
+export function shownResult(result: StepResult | undefined): Ready | null {
+  if (!result) return null;
+  return result.ok ? result : result.last ?? null;
+}
 
 export type StepRunner = {
-  /** Cheap to call on every board change. It only runs when a step or its input changed. */
+  /** Marks results that no longer match these nodes right away, and works out new ones after the delay. Cheap when nothing changed. */
   update(nodes: readonly BoardNode[], delay?: number): void;
+  results(): StepResults;
+  /** Skips the delay and waits for current results. Null when they already are. Gives up after two seconds of constant changes. */
+  settle(nodes: () => readonly BoardNode[]): Promise<void> | null;
   stop(): void;
 };
 
@@ -26,74 +50,173 @@ export type StepRunner = {
 export function createStepRunner(onChange: (results: StepResults) => void): StepRunner {
   let results = NO_RESULTS;
   let cache = new Map<string, Cached>();
-  let watched: unknown[] = [];
+  let sources = new Map<string, Source>();
+  let latest: readonly BoardNode[] = [];
   let turn = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let running: Promise<void> = Promise.resolve();
+  let stopped = false;
 
-  async function run(nodes: readonly BoardNode[], mine: number) {
-    const next = await runSteps(nodes, cache);
-    if (mine !== turn) return;
-    cache = next.cache;
-    let changed = next.results.size !== results.size;
-    for (const [id, result] of next.results) {
+  function publish(next: Map<string, StepResult>) {
+    let changed = next.size !== results.size;
+    for (const [id, result] of next) {
       const old = results.get(id);
-      if (old && sameResult(old, result)) next.results.set(id, old);
+      if (old && sameResult(old, result)) next.set(id, old);
       else changed = true;
     }
     if (!changed) return;
-    results = next.results;
+    results = next;
     onChange(results);
   }
 
-  return {
-    update(nodes, delay = 0) {
-      const next = inputsOf(nodes);
-      if (next.length === watched.length && next.every((value, index) => value === watched[index])) return;
-      watched = next;
-      turn += 1;
-      const mine = turn;
+  function start() {
+    clearTimeout(timer);
+    timer = undefined;
+    const mine = turn;
+    running = runSteps(latest, cache, () => mine === turn).then((next) => {
+      if (mine !== turn) return;
+      cache = next.cache;
+      publish(next.results);
+    });
+  }
+
+  const unfinished = () => [...results.values()].some(isPending);
+
+  function update(nodes: readonly BoardNode[], delay = 0) {
+    if (stopped) return;
+    if (nodes !== latest) {
+      latest = nodes;
+      const next = sourcesOf(nodes);
+      const outdated = affected(sources, next);
+      const removed = [...sources.keys()].some((id) => !next.has(id));
+      sources = next;
+      if (outdated.size > 0 || removed) {
+        turn += 1;
+        const secret = downstream(next, [...next].filter(([, source]) => source.isProtected).map(([id]) => id));
+        for (const id of secret) cache.delete(id);
+        publish(new Map([...next.keys()].map((id) => {
+          const old = results.get(id);
+          if (old && !outdated.has(id)) return [id, old];
+          return [id, pending(secret.has(id) ? undefined : shownResult(old) ?? undefined)];
+        })));
+        clearTimeout(timer);
+        timer = unfinished() ? setTimeout(start, delay) : undefined;
+        return;
+      }
+    }
+    // Typing ended, so there is nothing left to wait for.
+    if (timer !== undefined && delay === 0) {
       clearTimeout(timer);
-      timer = setTimeout(() => void run(nodes, mine), delay);
+      timer = setTimeout(start, 0);
+    }
+  }
+
+  return {
+    update,
+    results: () => results,
+    settle(nodes) {
+      update(nodes());
+      if (stopped || !unfinished()) return null;
+      return (async () => {
+        const end = Date.now() + SETTLE_LIMIT;
+        while (!stopped && unfinished() && Date.now() < end) {
+          if (timer !== undefined) start();
+          let limit: ReturnType<typeof setTimeout> | undefined;
+          await Promise.race([running, new Promise((resolve) => { limit = setTimeout(resolve, end - Date.now()); })]);
+          clearTimeout(limit);
+          update(nodes());
+        }
+      })();
     },
     stop() {
+      stopped = true;
       clearTimeout(timer);
       turn += 1;
-      watched = [];
     },
   };
 }
 
 function sameResult(a: StepResult, b: StepResult): boolean {
-  return a === b || (!a.ok && !b.ok && a.error === b.error);
+  if (a === b) return true;
+  return !a.ok && !b.ok && a.error === b.error && a.last === b.last;
 }
 
 /** Everything a result depends on, so moving nodes around never runs anything. */
-function inputsOf(nodes: readonly BoardNode[]): unknown[] {
+type Source = { inputId: string | undefined; isProtected: boolean; values: unknown[] };
+
+function sourcesOf(nodes: readonly BoardNode[]): Map<string, Source> {
+  const sources = new Map<string, Source>();
   const steps = nodes.filter((node) => node.kind === 'step');
-  if (steps.length === 0) return [];
+  if (steps.length === 0) return sources;
   const byId = new Map(nodes.map((node) => [node.id, node]));
-  const values: unknown[] = [];
   for (const step of steps) {
-    values.push(step.id, step.inputId, step.functionId, step.option);
     const input = byId.get(step.inputId ?? '');
     const note = input?.kind === 'mirror' ? byId.get(input.sourceId) : input;
-    if (note?.kind === 'text') values.push(note.id, note.text, Boolean(note.protection), note.presentation, note.language, note.codeLanguage);
-    else values.push(note?.id);
+    const isProtected = note?.kind === 'text' && Boolean(note.protection);
+    sources.set(step.id, {
+      inputId: step.inputId,
+      isProtected,
+      values: [step.inputId, step.functionId, step.option, note?.id, note?.kind, isProtected, ...(note?.kind === 'text' ? [note.text, note.presentation, note.language, note.codeLanguage] : [])],
+    });
   }
-  return values;
+  return sources;
 }
 
-export async function runSteps(nodes: readonly BoardNode[], known: ReadonlyMap<string, Cached> = new Map()): Promise<{ results: Map<string, StepResult>; cache: Map<string, Cached> }> {
+/** Steps whose result can differ between two boards, including every step that reads one of them. */
+export function changedSteps(before: readonly BoardNode[], after: readonly BoardNode[]): Set<string> {
+  return affected(sourcesOf(before), sourcesOf(after));
+}
+
+function affected(before: ReadonlyMap<string, Source>, after: ReadonlyMap<string, Source>): Set<string> {
+  const changed = [...after].filter(([id, { values }]) => {
+    const old = before.get(id)?.values;
+    return !old || old.length !== values.length || values.some((value, index) => value !== old[index]);
+  });
+  return downstream(after, changed.map(([id]) => id));
+}
+
+function downstream(sources: ReadonlyMap<string, Source>, start: string[]): Set<string> {
+  const found = new Set(start);
+  if (start.length === 0) return found;
+  const readers = new Map<string, string[]>();
+  for (const [id, { inputId }] of sources) if (inputId !== undefined) readers.set(inputId, [...(readers.get(inputId) ?? []), id]);
+  for (const id of found) for (const reader of readers.get(id) ?? []) found.add(reader);
+  return found;
+}
+
+/** Lets clicks, typing and drawing go first. Unlike a timer, this is not slowed down in a hidden tab. */
+function giveWay(): Promise<void> {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      resolve();
+    };
+    port2.postMessage(null);
+  });
+}
+
+/** Stops early once `isWanted` turns false. The results are incomplete then and must be dropped. */
+export async function runSteps(nodes: readonly BoardNode[], known: ReadonlyMap<string, Cached> = new Map(), isWanted: () => boolean = () => true): Promise<{ results: Map<string, StepResult>; cache: Map<string, Cached> }> {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const cache = new Map<string, Cached>();
   const started = new Map<string, Promise<StepResult>>();
+  let total = 0;
+  let sliceStart = performance.now();
 
   function resultOf(step: StepNode): Promise<StepResult> {
     let result = started.get(step.id);
     if (!result) {
-      result = compute(step);
+      result = compute(step).then(withinTotal);
       started.set(step.id, result);
     }
+    return result;
+  }
+
+  function withinTotal(result: StepResult): StepResult {
+    if (!result.ok) return result;
+    if (total + result.text.length > STEP_TOTAL_LIMIT) return failed('The live steps on this board hold too much text together.');
+    total += result.text.length;
     return result;
   }
 
@@ -113,7 +236,6 @@ export async function runSteps(nodes: readonly BoardNode[], known: ReadonlyMap<s
     if (leadsIntoLoop(byId, step.id)) return failed('This step depends on its own result.');
     const input = await read(step.inputId);
     if (!input.ok) return input;
-    if (!input.text) return waiting('Waiting for text.');
     if (input.text.length > STEP_TEXT_LIMIT) return failed('This text is too long for a live step.');
     const option = step.option ?? '';
     const old = known.get(step.id);
@@ -123,11 +245,13 @@ export async function runSteps(nodes: readonly BoardNode[], known: ReadonlyMap<s
     }
     const fn = findFunction(step.functionId);
     if (!fn || fn.live === false) return failed('This version of canvas cannot run this step.');
-    const outcome = await runFunction(fn, input.text, option);
-    let result: StepResult;
-    if (!outcome.ok) result = failed(outcome.error);
-    else if (outcome.text.length > STEP_TEXT_LIMIT) result = failed('The result is too long for a live step.');
-    else result = { ok: true, text: outcome.text, look: resultLook(input.look, fn.format, outcome.text) };
+    if (performance.now() - sliceStart > SLICE) {
+      await giveWay();
+      sliceStart = performance.now();
+    }
+    if (!isWanted()) return pending();
+    const outcome = await runFunction(fn, input.text, option, STEP_TEXT_LIMIT);
+    const result: StepResult = outcome.ok ? { ok: true, text: outcome.text, look: resultLook(input.look, fn.format, outcome.text) } : failed(outcome.error);
     cache.set(step.id, { input: input.text, look: input.look, functionId: step.functionId, option, result });
     return result;
   }

@@ -1,3 +1,4 @@
+import { createStepRunner } from '../alchemy/run-steps';
 import { createEmptyBoard } from '../domain/board';
 import type { Board, Viewport } from '../domain/types';
 import { createCanvasApi, type CanvasHost } from './canvas-api';
@@ -21,6 +22,7 @@ export function headlessCanvas(start: Board = createEmptyBoard()) {
     camera: { x: 0, y: 0, zoom: 1 } as Viewport,
     selection: [] as string[],
   };
+  const runner = createStepRunner(() => {});
   const host: CanvasHost = {
     board: () => state.board,
     selection: () => state.selection,
@@ -54,6 +56,11 @@ export function headlessCanvas(start: Board = createEmptyBoard()) {
       state.board = next;
     },
     noteHeight: estimateNoteHeight,
+    results() {
+      runner.update(state.board.nodes);
+      return runner.results();
+    },
+    settle: () => runner.settle(() => state.board.nodes),
     picture: async (_node, limit) => ({ mimeType: 'image/jpeg', data: 'AAAA', width: limit, height: limit }),
   };
   return { state, api: createCanvasApi(host, 'test') };

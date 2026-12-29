@@ -25,12 +25,11 @@ export type Ingredient = {
 };
 
 /** The text a function would use, or the reason there is none. */
-export function findIngredient(board: Board, selected: readonly string[], unlockedText: (id: string) => string | undefined, steps?: StepResults): Ingredient | { reason: string } {
+export function findIngredient(board: Board, selected: readonly string[], unlockedText: (id: string) => string | undefined, steps?: Pick<StepResults, 'get'>): Ingredient | { reason: string } {
   const node = selected.length === 1 && selected[0] ? findNode(board, selected[0]) : undefined;
   if (node?.kind === 'step') {
     const result = steps?.get(node.id);
-    if (!result?.ok) return { reason: 'This step has no result yet.' };
-    if (!result.text) return { reason: 'The result of this step is empty.' };
+    if (!result?.ok) return { reason: result?.pending ? result.error : 'This step has no result yet.' };
     return { id: node.id, note: null, text: result.text, look: result.look, isProtected: false, isMirror: false, mirrors: 0 };
   }
   if (node?.kind !== 'text' && node?.kind !== 'mirror') return { reason: 'Select one note to change its text.' };

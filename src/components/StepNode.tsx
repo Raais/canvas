@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { NodeResizer, type Node, type NodeProps } from '@xyflow/react';
 import { ChevronDown, ChevronUp, Settings2, Snowflake } from 'lucide-react';
 import type { NoteFunction } from '../alchemy/functions';
-import type { StepResult } from '../alchemy/run-steps';
+import { isPending, shownResult, type StepResult } from '../alchemy/run-steps';
 import { STEP_MIN_HEIGHT, STEP_MIN_WIDTH, STEP_OPTION_LIMIT } from '../domain/types';
 import { useBoardActions } from './board-context';
 import { MarkdownView } from './MarkdownView';
@@ -59,12 +59,17 @@ function OptionField({ id, value, setting, readOnly }: { id: string; value: stri
   );
 }
 
+function Problem({ result }: { result: StepResult | undefined }) {
+  return result && !result.ok ? <p className={result.waiting ? 'step-message' : 'step-message is-error'}>{result.error}</p> : null;
+}
+
 function ResultView({ result }: { result: StepResult | undefined }) {
-  if (!result) return <p className="step-message">Working…</p>;
-  if (!result.ok) return <p className={result.waiting ? 'step-message' : 'step-message is-error'}>{result.error}</p>;
-  if (!result.text) return <p className="step-message">The result is empty.</p>;
-  const { look } = result;
-  const text = result.text.slice(0, SHOWN_CHARACTERS);
+  const shown = shownResult(result);
+  if (!shown && (!result || isPending(result))) return <p className="step-message">Working…</p>;
+  if (!shown) return <Problem result={result} />;
+  if (!shown.text) return <p className="step-message">The result is empty.</p>;
+  const { look } = shown;
+  const text = shown.text.slice(0, SHOWN_CHARACTERS);
   if (look.presentation === 'markdown') return <MarkdownView text={text} onToggle={ignoreTask} />;
   if (look.presentation === 'code') return <CodeView text={text} language={look.language} codeLanguage={look.codeLanguage} />;
   return <p className="text-body">{text}</p>;
@@ -75,13 +80,16 @@ function StepNodeComponent({ id, data, selected }: NodeProps<StepFlowNode>) {
   const contentRef = useRef<HTMLDivElement>(null);
   const { name, setting, result, shrunk, readOnly } = data;
   const overflows = useOverflow(contentRef, [result, shrunk]);
-  const cut = result?.ok && result.text.length > SHOWN_CHARACTERS ? result.text.length : 0;
+  const length = shownResult(result)?.text.length ?? 0;
+  const cut = length > SHOWN_CHARACTERS ? length : 0;
+  const updating = isPending(result);
   const failed = result && !result.ok && !result.waiting;
 
   return (
     <article
-      className={`text-note step-note${selected ? ' is-selected' : ''}${failed ? ' has-failed' : ''}${overflows ? ' has-overflow' : ''}${selected && overflows ? ' nowheel' : ''}`}
+      className={`text-note step-note${selected ? ' is-selected' : ''}${failed ? ' has-failed' : ''}${updating ? ' is-updating' : ''}${overflows ? ' has-overflow' : ''}${selected && overflows ? ' nowheel' : ''}`}
       aria-label={`Live step: ${name}`}
+      aria-busy={updating}
       onDoubleClick={() => actions.changeStep(id)}
     >
       <NodeResizer isVisible={selected} minWidth={STEP_MIN_WIDTH} minHeight={STEP_MIN_HEIGHT} />
@@ -92,7 +100,7 @@ function StepNodeComponent({ id, data, selected }: NodeProps<StepFlowNode>) {
           <button type="button" className="icon-button" aria-label="Change function" title="Change function" disabled={readOnly} onClick={() => actions.changeStep(id)}>
             <Settings2 size={14} strokeWidth={1.75} />
           </button>
-          <button type="button" className="icon-button" aria-label="Freeze into a note" title="Freeze: turn this result into a normal note" disabled={readOnly || !result?.ok} onClick={() => actions.freezeStep(id)}>
+          <button type="button" className="icon-button" aria-label="Freeze into a note" title="Freeze: turn this result into a normal note" disabled={readOnly || !shownResult(result)} onClick={() => actions.freezeStep(id)}>
             <Snowflake size={14} strokeWidth={1.75} />
           </button>
           <button type="button" className="icon-button" aria-label={shrunk ? 'Show result' : 'Hide result'} title={shrunk ? 'Show result' : 'Hide result'} aria-expanded={!shrunk} disabled={readOnly} onClick={() => actions.toggleStep(id)}>

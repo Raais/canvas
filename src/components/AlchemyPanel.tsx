@@ -27,7 +27,7 @@ function scopeOf({ note, isProtected, isMirror, mirrors }: Ingredient): string |
 export function AlchemyPanel({ source, step, onUse, onClose, link, onLink }: {
   source: Ingredient;
   /** Set when an existing step is being changed. `source` is then what it reads. */
-  step?: { functionId: string; option: string };
+  step?: { functionId: string; option: string; connected: boolean };
   onUse: (action: AlchemyAction, result: AlchemyResult) => void;
   onClose: () => void;
   link: boolean;
@@ -48,7 +48,7 @@ export function AlchemyPanel({ source, step, onUse, onClose, link, onLink }: {
 
   useEffect(() => {
     // A step without an input has nothing to preview.
-    if (!fn || (step && !text)) return;
+    if (!fn || step?.connected === false) return;
     let wanted = true;
     void runFunction(fn, text, option).then((outcome) => {
       if (wanted) setShown({ fn, option, input: text, outcome });
@@ -56,7 +56,7 @@ export function AlchemyPanel({ source, step, onUse, onClose, link, onLink }: {
     return () => {
       wanted = false;
     };
-  }, [fn, text, option]);
+  }, [fn, text, option, step?.connected]);
 
   useEffect(() => {
     listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });

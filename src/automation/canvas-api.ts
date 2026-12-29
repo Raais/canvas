@@ -1,4 +1,7 @@
+import { NOTE_FUNCTIONS, findFunction, runFunction } from '../alchemy/functions';
+import { addResultNote, findIngredient, replaceNoteText, type Ingredient } from '../alchemy/note';
 import type { StepResults } from '../alchemy/run-steps';
+import { STEP_OPTION_LIMIT } from '../domain/types';
 import { parseBoard } from '../domain/board';
 import { frameViewport } from '../domain/camera';
 import { boundsOfNodes, findNode, worldBounds } from '../domain/geometry';
@@ -32,6 +35,8 @@ export type CanvasHost = {
   noteHeight: MeasureNote;
   /** What the live steps show right now. */
   results?(): StepResults;
+  /** Waits until they match the board. Null when they already do. */
+  settle?(): Promise<void> | null;
   /** A copy of an image stored on the board. Null when its bytes are missing. */
   picture(node: ImageNode, limit: number): Promise<Picture | null>;
 };
@@ -39,6 +44,15 @@ export type CanvasHost = {
 export const VIEW_IMAGE_FIELDS = {
   id: { type: 'id', about: 'Image node.' },
   maxSize: { type: 'number', about: 'Longest side of the copy in pixels. Default: 1280. Use more only for small print.', min: 64, max: 2048, optional: true },
+} as const satisfies Fields;
+
+export const TRANSFORM_FIELDS = {
+  id: { type: 'id', about: 'Note, mirror or live step to read.' },
+  function: { type: 'string', about: 'What to do with the text.', options: NOTE_FUNCTIONS.map((fn) => fn.id) },
+  option: { type: 'string', about: 'Needed by json-field: the field to take, such as user.items[0].email.', max: STEP_OPTION_LIMIT, optional: true },
+  output: { type: 'string', about: 'reply only returns the result. note puts it in a new note beside the original. replace changes the note itself, also when id is one of its mirrors. Default: reply.', options: ['reply', 'note', 'replace'], optional: true },
+  link: { type: 'boolean', about: 'With output note: also link the two.', optional: true },
+  textLimit: { type: 'number', about: `Most characters of the result to return. Default: ${DEFAULT_TEXT_LIMIT}.`, min: 0, optional: true },
 } as const satisfies Fields;
 
 export type Reply = { ok: true; [key: string]: unknown } | { ok: false; error: string; [key: string]: unknown };
@@ -53,6 +67,10 @@ export type CanvasApi = {
   find(query?: unknown): Reply;
   /** Returns the picture as base64 in `image.data`. */
   viewImage(request: unknown): Promise<Reply>;
+  /** Runs one function on the text of a note, once. */
+  transform(request: unknown, options?: unknown): Promise<Reply>;
+  /** Waits until live steps show results for the board as it is now. Null when they already do. */
+  settle(): Promise<void> | null;
   apply(batch: unknown, options?: unknown): Reply;
   createDiagram(diagram: unknown, options?: unknown): Promise<Reply>;
   arrange(arrangement: unknown, options?: unknown): Promise<Reply>;
@@ -126,6 +144,14 @@ export function createCanvasApi(host: CanvasHost, session: string = crypto.rando
     return { ok: true, version: version(), ...extra, ...(warnings.length > 0 ? { warnings } : {}) };
   }
 
+  function ingredient(id: string): Ingredient | { error: string } {
+    const node = findNode(host.board(), id);
+    if (node?.kind !== 'text' && node?.kind !== 'mirror' && node?.kind !== 'step') return { error: `${id} is not a note, mirror or live step on this board.` };
+    if (textEditTarget(host.board(), id)?.protection) return { error: `Note ${id} is password protected.` };
+    const found = findIngredient(host.board(), [id], () => undefined, host.results?.());
+    return 'reason' in found ? { error: found.reason } : found;
+  }
+
   /** The engine loads before anything is read, so the edit itself still runs in one go. */
   async function withLayout(run: (dagre: Dagre) => Reply): Promise<Reply> {
     let dagre: Dagre;
@@ -195,11 +221,46 @@ export function createCanvasApi(host: CanvasHost, session: string = crypto.rando
       }
     },
 
+    async transform(request, options) {
+      const read = readFields(TRANSFORM_FIELDS, request);
+      if ('error' in read) return { ok: false, error: read.error };
+      const { id, function: functionId, option = '', output = 'reply', link = false, textLimit = DEFAULT_TEXT_LIMIT } = read.values;
+      const fn = findFunction(functionId);
+      if (!fn) return { ok: false, error: 'That function does not exist.' };
+      if (output !== 'reply') {
+        const stop = blocked(options);
+        if (stop) return stop;
+      }
+      await host.settle?.();
+      const source = ingredient(id);
+      if ('error' in source) return { ok: false, error: source.error };
+      const outcome = await runFunction(fn, source.text, option);
+      if (!outcome.ok) return outcome;
+      const { text } = outcome;
+      const result = { text: text.slice(0, textLimit), ...(text.length > textLimit ? { textLength: text.length } : {}) };
+      if (output === 'reply') return { ok: true, version: version(), ...result };
+      // The function took a moment, so everything is checked again right before the edit.
+      const stop = blocked(options);
+      if (stop) return stop;
+      const from = ingredient(id);
+      if ('error' in from) return { ok: false, error: from.error };
+      if (from.text !== source.text) return { ok: false, error: 'The text changed in the meantime. Nothing was done.' };
+      const before = host.board();
+      if (output === 'note') {
+        const added = addResultNote(before, from, text, fn.format, link, host.noteHeight);
+        return finish(before, added.board, { id: added.id, ...result });
+      }
+      if (!from.note) return { ok: false, error: 'A live step has no text of its own to replace. Use output note, or freeze_step.' };
+      return finish(before, replaceNoteText(before, from.note.id, text, fn.format), { id: from.note.id, ...result });
+    },
+
+    settle: () => host.settle?.() ?? null,
+
     apply(batch, options) {
       const stop = blocked(options);
       if (stop) return stop;
       const before = host.board();
-      const result = applyCommands(before, batch);
+      const result = applyCommands(before, batch, undefined, host.results?.());
       if (!result.ok) return result;
       return finish(before, result.board, { refs: result.refs, created: result.created });
     },
@@ -264,6 +325,9 @@ function guide(): string {
     ...describeFields(ARRANGE_FIELDS),
     'await canvas.viewImage({ ... }): get a copy of an image as base64.',
     ...describeFields(VIEW_IMAGE_FIELDS),
+    'await canvas.transform({ ... }): run one function on the text of a note.',
+    ...describeFields(TRANSFORM_FIELDS),
+    'await canvas.settle(): wait until live steps are up to date. Until then find and getBoard mark them as pending.',
     'canvas.getBoard({ ids, textLimit }), canvas.setCamera({ x, y, zoom } or { ids } or { fit: "all" }), canvas.select([ids]), canvas.undo(), canvas.redo()',
     'canvas.apply([{ command: "...", ... }]): run these commands as one undo step.',
     '',
@@ -281,6 +345,11 @@ const NEEDS_VERSION: Reply = { ok: false, error: 'version is required. Call find
 export async function callCanvas(api: CanvasApi, method: unknown, params: unknown, signal?: AbortSignal): Promise<Reply> {
   const input = isRecord(params) ? params : {};
   const { version, ...rest } = input;
+  if (method === 'get_board' || method === 'find' || method === 'apply') {
+    // The version in the reply has to belong to the same moment as the results.
+    const updating = api.settle();
+    if (updating) await updating;
+  }
   switch (method) {
     case 'get_board':
       return api.getBoard(input);
@@ -288,6 +357,8 @@ export async function callCanvas(api: CanvasApi, method: unknown, params: unknow
       return api.find(input);
     case 'view_image':
       return api.viewImage(input);
+    case 'transform':
+      return typeof version === 'string' || input.output === undefined || input.output === 'reply' ? api.transform(rest, { version, signal }) : NEEDS_VERSION;
     case 'apply':
       return typeof version === 'string' ? api.apply(input.commands, { version, signal }) : NEEDS_VERSION;
     case 'create_diagram':

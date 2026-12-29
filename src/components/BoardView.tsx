@@ -62,7 +62,7 @@ import { alchemyKey, collapseSelectionKey, copyContentsKey, eraserToolKey, penTo
 import { decideEscape } from '../editor/xray-escape';
 import { createZoomStyle } from '../editor/zoom-style';
 import { addResultNote, dressNote, findIngredient, replaceNoteText, type Ingredient } from '../alchemy/note';
-import { createStepRunner, NO_RESULTS, type StepResults, type StepRunner } from '../alchemy/run-steps';
+import { createStepRunner, NO_RESULTS, shownResult, type StepResults, type StepRunner } from '../alchemy/run-steps';
 import { addStep, connectStep, disconnectStep, freezeStep, inputLines, inputProblem, setStepFunction, stepOfLine, stepReader, takesInput, toggleStep } from '../alchemy/steps';
 import { findFunction } from '../alchemy/functions';
 import { resultLook } from '../alchemy/look';
@@ -266,7 +266,6 @@ function BoardSurface({ session }: { session: SessionProps }) {
   /** The step whose function is being changed. */
   const [changingStep, setChangingStep] = useState<string | null>(null);
   const [stepResults, setStepResults] = useState<StepResults>(NO_RESULTS);
-  const stepResultsRef = useRef<StepResults>(NO_RESULTS);
   const stepRunner = useRef<StepRunner | null>(null);
   const [passwordPrompt, setPasswordPrompt] = useState<{ mode: 'protect' | 'unlock'; id: string } | null>(null);
   const [websiteDialog, setWebsiteDialog] = useState<{ mode: 'create' | 'edit'; id: string | null; url: string; title: string } | null>(null);
@@ -1033,7 +1032,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
 
   function copyContents() {
     const say = (text: string) => setNotice({ text, source: 'ingest', ephemeral: true });
-    const plan = planCopy(boardRef.current, selectedRef.current, (id) => unlockedRef.current.get(id)?.text, stepResultsRef.current);
+    const plan = planCopy(boardRef.current, selectedRef.current, (id) => unlockedRef.current.get(id)?.text, currentResults());
     if (plan.kind === 'none') {
       say(plan.reason);
       return;
@@ -1052,12 +1051,28 @@ function BoardSurface({ session }: { session: SessionProps }) {
     written.then(() => say(plan.done), () => say('The browser could not copy that.'));
   }
 
+  function stepDelay() {
+    return editingRef.current ? STEP_TYPING_DELAY : 0;
+  }
+
+  /** Results for the board as it is now. Outdated ones are already marked, even before React has drawn the change. */
+  function currentResults(): StepResults {
+    stepRunner.current?.update(boardRef.current.nodes, stepDelay());
+    return stepRunner.current?.results() ?? NO_RESULTS;
+  }
+
+  /** The same ingredient for drawing. It keeps the last text while a step updates, so an open panel stays open. */
+  function shownIngredient(id: string) {
+    return findIngredient(boardRef.current, [id], (noteId) => unlockedRef.current.get(noteId)?.text, { get: (stepId) => shownResult(stepResults.get(stepId)) ?? stepResults.get(stepId) });
+  }
+
   function ingredientOf(selected: readonly string[]) {
-    return findIngredient(boardRef.current, selected, (id) => unlockedRef.current.get(id)?.text, stepResultsRef.current);
+    return findIngredient(boardRef.current, selected, (id) => unlockedRef.current.get(id)?.text, currentResults());
   }
 
   function openAlchemy() {
-    const found = ingredientOf(selectedRef.current);
+    const [only] = selectedRef.current;
+    const found = selectedRef.current.length === 1 && only ? shownIngredient(only) : ingredientOf(selectedRef.current);
     if ('reason' in found) setNotice({ text: found.reason, source: 'ingest', ephemeral: true });
     else setAlchemyId(found.id);
   }
@@ -1073,7 +1088,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
   function stepSource(id: string): Ingredient | null {
     const step = boardRef.current.nodes.find((node) => node.id === id);
     if (step?.kind !== 'step') return null;
-    const found = ingredientOf([step.inputId ?? '']);
+    const found = shownIngredient(step.inputId ?? '');
     if (!('reason' in found) && !found.isProtected) return found;
     return { id, note: null, text: '', look: { presentation: 'text' }, isProtected: false, isMirror: false, mirrors: 0 };
   }
@@ -1092,7 +1107,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
       return;
     }
     if (action === 'live') {
-      const from = alchemyId ? ingredientOf([alchemyId]) : null;
+      const from = alchemyId ? shownIngredient(alchemyId) : null;
       setAlchemyId(null);
       if (blockedRef.current || !from || 'reason' in from || inputProblem(boardRef.current, null, from.id)) return;
       const before = boardRef.current;
@@ -1967,11 +1982,14 @@ function BoardSurface({ session }: { session: SessionProps }) {
       toggleStep(id) {
         editStep((board) => {
           const step = board.nodes.find((node) => node.id === id);
-          return step?.kind === 'step' ? toggleStep(board, id, stepResultsRef.current.get(id) ?? null, Boolean(findFunction(step.functionId)?.option), measureNoteHeight) : board;
+          return step?.kind === 'step' ? toggleStep(board, id, shownResult(currentResults().get(id)), Boolean(findFunction(step.functionId)?.option), measureNoteHeight) : board;
         });
       },
       freezeStep(id) {
-        editStep((board) => freezeStep(board, id, stepResultsRef.current.get(id)));
+        const freeze = () => editStep((board) => freezeStep(board, id, currentResults().get(id)));
+        const updating = stepRunner.current?.settle(() => boardRef.current.nodes);
+        if (updating) void updating.then(freeze);
+        else freeze();
       },
       disconnectStep(id) {
         editStep((board) => disconnectStep(board, id));
@@ -2180,7 +2198,8 @@ function BoardSurface({ session }: { session: SessionProps }) {
     undo: () => restoreHistory('undo'),
     redo: () => restoreHistory('redo'),
     noteHeight: measureNoteHeight,
-    results: () => stepResultsRef.current,
+    results: currentResults,
+    settle: () => stepRunner.current?.settle(() => boardRef.current.nodes) ?? null,
     async picture(node, limit) {
       const asset = node.source.type === 'embedded' ? libraryRef.current.get(node.source.assetId) : undefined;
       if (!asset) return null;
@@ -2204,7 +2223,8 @@ function BoardSurface({ session }: { session: SessionProps }) {
       undo: () => automationRef.current.undo(),
       redo: () => automationRef.current.redo(),
       noteHeight: measureNoteHeight,
-      results: () => stepResultsRef.current,
+      results: () => automationRef.current.results?.() ?? NO_RESULTS,
+      settle: () => automationRef.current.settle?.() ?? null,
       picture: (node, limit) => automationRef.current.picture(node, limit),
     });
     automationApi.current = api;
@@ -2214,15 +2234,13 @@ function BoardSurface({ session }: { session: SessionProps }) {
       if (window.canvas === api) delete window.canvas;
     };
   }, []);
-  useEffect(() => {
-    const runner = createStepRunner((results) => {
-      stepResultsRef.current = results;
-      setStepResults(results);
-    });
+  // Before drawing, so the text of a note that was just protected is not shown once more.
+  useLayoutEffect(() => {
+    const runner = createStepRunner(setStepResults);
     stepRunner.current = runner;
     return () => runner.stop();
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     stepRunner.current?.update(board.nodes, editingId ? STEP_TYPING_DELAY : 0);
   }, [board.nodes, editingId]);
   const stepBeingChanged = changingStep && !readOnly ? board.nodes.find((node) => node.id === changingStep) : undefined;
@@ -2230,7 +2248,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
   useEffect(() => {
     if (changingStep && !changingSource) setChangingStep(null);
   }, [changingStep, changingSource]);
-  const alchemySource = alchemyId ? ingredientOf([alchemyId]) : null;
+  const alchemySource = alchemyId ? shownIngredient(alchemyId) : null;
   const ingredient = alchemySource && !('reason' in alchemySource) && !readOnly ? alchemySource : null;
   // The note can be deleted or locked while its panel is open.
   useEffect(() => {
@@ -3210,7 +3228,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
           <AlchemyPanel source={ingredient} onUse={applyAlchemy} onClose={() => setAlchemyId(null)} link={alchemyLink} onLink={setAlchemyLink} />
         ) : null}
         {changingSource && stepBeingChanged?.kind === 'step' ? (
-          <AlchemyPanel key={stepBeingChanged.id} source={changingSource} step={{ functionId: stepBeingChanged.functionId, option: stepBeingChanged.option ?? '' }} onUse={applyAlchemy} onClose={() => setChangingStep(null)} link={alchemyLink} onLink={setAlchemyLink} />
+          <AlchemyPanel key={stepBeingChanged.id} source={changingSource} step={{ functionId: stepBeingChanged.functionId, option: stepBeingChanged.option ?? '', connected: changingSource.id !== stepBeingChanged.id }} onUse={applyAlchemy} onClose={() => setChangingStep(null)} link={alchemyLink} onLink={setAlchemyLink} />
         ) : null}
         {!searchOpen && xrayLens ? (
           <XrayStatusChip query={searchQuery} count={xrayScene.matchCount} onEdit={() => setSearchOpen(true)} onExit={() => setXrayEnabled(false)} />
