@@ -1,6 +1,7 @@
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { MarkdownView } from '../components/MarkdownView';
+import { FACTS_CHROME, FACTS_MIN_HEIGHT } from '../domain/note-facts';
 import type { NoteContent } from './layout';
 
 /** Enough to tell that a very long note is cut off, without rendering all of it. */
@@ -13,7 +14,8 @@ let stage: { element: HTMLElement; root: Root } | null = null;
 /** Renders the note out of sight with the board's own styles and returns the height it needs. */
 export function measureNoteHeight(note: NoteContent, width: number): number {
   const text = note.text.slice(0, MAX_MEASURED_TEXT);
-  const key = JSON.stringify([width, note.presentation, note.filename ?? '', Boolean(note.mirror), text]);
+  const facts = document.querySelector('.board')?.hasAttribute('data-x-facts') === true;
+  const key = JSON.stringify([width, note.presentation, note.filename ?? '', Boolean(note.mirror), text, facts]);
   const known = remembered.get(key);
   if (known !== undefined) return known;
 
@@ -43,7 +45,9 @@ export function measureNoteHeight(note: NoteContent, width: number): number {
     </div>,
   ));
   // Line heights are fractional, and half a pixel too little already shows a scrollbar.
-  const height = Math.ceil(element.getBoundingClientRect().height);
+  let height = Math.ceil(element.getBoundingClientRect().height);
+  // Facts sit above and below the text once the note is tall enough to hold them.
+  if (facts && height + FACTS_CHROME >= FACTS_MIN_HEIGHT) height += FACTS_CHROME;
   flushSync(() => root.render(null));
   // Text measured before the fonts arrive would keep a wrong height.
   if (document.fonts.status === 'loaded') {

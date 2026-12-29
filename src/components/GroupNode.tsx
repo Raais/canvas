@@ -5,6 +5,7 @@ import type { BackgroundTone } from '../domain/types';
 import { useBoardActions } from './board-context';
 import { PortHandles } from './PortHandles';
 import { useToolbarSide } from './use-toolbar-side';
+import { useExperiments } from './experiments';
 
 const GROUP_TONES: Array<BackgroundTone | 'default'> = ['default', 'slate', 'sage', 'sand', 'rose'];
 
@@ -23,6 +24,8 @@ export function GroupNode({ id, data, selected }: NodeProps<GroupFlowNode>) {
   const [tonesOpen, setTonesOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const toolbarPosition = useToolbarSide(id, selected);
+  const experiments = useExperiments();
+  const summary = experiments.flags.groups ? experiments.groups.get(id) : undefined;
 
   useEffect(() => {
     if (!editing) return;
@@ -72,6 +75,7 @@ export function GroupNode({ id, data, selected }: NodeProps<GroupFlowNode>) {
             {data.label || 'Group'}
           </button>
         )}
+        {summary && !editing ? <span className="group-summary">{summary}</span> : null}
         {selected ? (
           <NodeToolbar className="nodrag nopan nowheel" position={toolbarPosition} offset={10}>
           <span className="group-actions" onPointerDown={(event) => event.stopPropagation()}>

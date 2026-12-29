@@ -9,6 +9,7 @@ import { MarkdownView } from './MarkdownView';
 import { PortHandles } from './PortHandles';
 import { CodeView } from './TextNoteNode';
 import { useOverflow } from './use-overflow';
+import { useExperiments } from './experiments';
 
 /** Drawing more than this slows the board down. The result itself is always complete. */
 const SHOWN_CHARACTERS = 20_000;
@@ -82,6 +83,8 @@ function StepNodeComponent({ id, data, selected }: NodeProps<StepFlowNode>) {
   const overflows = useOverflow(contentRef, [result, shrunk]);
   const length = shownResult(result)?.text.length ?? 0;
   const cut = length > SHOWN_CHARACTERS ? length : 0;
+  const experiments = useExperiments();
+  const links = experiments.links.get(id) ?? 0;
   const updating = isPending(result);
   const failed = result && !result.ok && !result.waiting;
 
@@ -112,6 +115,7 @@ function StepNodeComponent({ id, data, selected }: NodeProps<StepFlowNode>) {
       <div className="text-note-content" ref={contentRef} hidden={shrunk}>
         {shrunk ? null : <ResultView result={result} />}
       </div>
+      {experiments.flags.facts && !shrunk ? <p className="note-facts"><span>{length.toLocaleString('en')} characters</span>{links > 0 ? <span>{links} {links === 1 ? 'link' : 'links'}</span> : null}</p> : null}
       {cut && !shrunk ? <p className="step-cut">Showing the first {SHOWN_CHARACTERS.toLocaleString()} of {cut.toLocaleString()} characters</p> : null}
     </article>
   );

@@ -1929,3 +1929,90 @@ button:not(:disabled):active, label.file-action:active { opacity: 0.65; }
   :root { --line: #7f8c9b; --muted: #b7c1cd; --edge: #b7c1cd; }
   html[data-theme='light'] { --line: #857c72; --muted: #57504a; --edge: #57504a; }
 }
+
+/* Experimental features. Each is off unless the board carries its attribute. */
+.experiment-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; }
+.experiment-count { color: var(--muted); font-size: 12px; }
+.experiment-list { display: grid; gap: 10px; }
+.experiment { display: grid; gap: 2px; }
+.note-kind, .note-facts, .note-overview, .note-hidden { display: none; }
+
+[data-x-facts] .text-note.has-facts { display: flex; flex-direction: column; }
+[data-x-facts] .text-note.has-facts .text-note-content { flex: 1; min-height: 0; height: auto; }
+[data-x-facts] .text-note.has-facts .note-kind,
+[data-x-facts] .text-note.has-facts .note-facts,
+[data-x-facts] .step-note .note-facts {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  padding: 0 14px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+}
+[data-x-facts] .text-note.has-facts .note-kind { height: 26px; padding-top: 4px; }
+[data-x-facts] .note-kind > span:first-child { flex: none; color: var(--accent-ink); font-weight: 560; letter-spacing: 0.01em; }
+[data-x-facts] .note-kind-file { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+[data-x-facts] .text-note.has-facts .note-facts,
+[data-x-facts] .step-note .note-facts { height: 24px; padding-bottom: 4px; font-variant-numeric: tabular-nums; }
+[data-x-facts] .note-facts span + span::before { content: '·'; margin-right: 10px; }
+[data-x-facts] .text-note.has-facts :is(.source-filename, .mirror-mark, .code-label) { display: none; }
+[data-x-facts] .step-note .note-facts { padding-bottom: 6px; }
+
+[data-x-hidden] .text-note.has-hidden { display: flex; flex-direction: column; }
+[data-x-hidden] .text-note.has-hidden .text-note-content { flex: 1; min-height: 0; height: auto; }
+[data-x-hidden] .note-hidden {
+  display: block;
+  flex: none;
+  align-self: flex-end;
+  margin: 0 10px 6px;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 16px;
+  pointer-events: none;
+}
+[data-x-hidden] .text-note.is-editing .note-hidden { display: none; }
+
+[data-x-dates] .node-date { opacity: 0.7; }
+[data-x-dates] .node-date.is-week { opacity: 0.85; }
+[data-x-dates] .node-date.is-today { opacity: 1; color: var(--text); }
+
+[data-x-groups] .group-summary { margin-left: auto; padding: 0 8px; color: var(--muted); font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* Below half size the text is unreadable, so a note shows its first line large enough to read on screen. */
+[data-x-titles][data-far] .text-note:not(.is-editing) .note-overview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  max-height: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: calc(8px * min(var(--handle-scale), 2.4)) calc(10px * min(var(--handle-scale), 2.4));
+  font-size: calc(15px * min(var(--handle-scale), 2.4));
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+[data-x-titles][data-far] .text-note:not(.is-editing) :is(.text-note-content, .note-kind, .note-facts, .note-hidden) { display: none; }
+[data-x-titles][data-far] .step-note .step-head strong { font-size: calc(13px * min(var(--handle-scale), 2.4)); }
+[data-x-titles][data-far] .step-note :is(.text-note-content, .step-option, .note-facts, .step-cut, .step-tools) { display: none; }
+[data-x-titles][data-far] .group-label { font-size: calc(13px * min(var(--handle-scale), 2.4)); }
+[data-x-titles][data-far] :is(.file-name, .website-title, .voice-title, .suitcase-name) {
+  font-size: calc(13px * min(var(--handle-scale), 2.4));
+  white-space: normal;
+  overflow: hidden;
+}
+[data-x-titles][data-far] :is(.file-meta, .website-host, .website-actions, .file-preview, .file-download) { display: none; }
+[data-x-titles][data-far] .node-date,
+[data-x-dates][data-far] .node-date { display: none; }

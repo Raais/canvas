@@ -46,7 +46,7 @@ One tab owns writing, using a browser lock named `raais-canvas-active-board-v1` 
 
 ## Node dates
 
-A text note's date is the last time its text actually changed. Moving, resizing, grouping, physics, colors, presentation, and code language do not change it. An image's date is the moment that image node was added. A file attachment uses the same kind of date: the moment the file card was added. Rotation, flips, stretch, corners, and resizing leave it alone. Groups have no date. Older notes and images without a stored time show `-` until a text note is genuinely edited; an old image stays undated. The label sits outside the bottom-right of the frame, for example `2m ago | 14/11`, and refreshes about once a minute without saving. An embedded image puts its stored file size first, using the bytes kept for that asset, for example `0.3MB | 3m ago | 15/11`. A file under 0.1 MB shows `<0.1MB`. An undated embedded image with a known size shows `0.3MB | -`. An external image, or an embedded image whose asset is missing, keeps the date alone. The label still appears only while the note is hovered, selected, or focused. A copied or duplicated note gets a new time. A ZIP import keeps the times and the stored asset bytes.
+A text note's date is the last time its text actually changed. Moving, resizing, grouping, physics, colors, presentation, and code language do not change it. An image's date is the moment that image node was added. A file attachment uses the same kind of date: the moment the file card was added. Rotation, flips, stretch, corners, and resizing leave it alone. Groups have no date. Older notes and images without a stored time show `-` until a text note is genuinely edited; an old image stays undated. The label sits outside the bottom-right of the frame, for example `2m ago | 14/11`, and refreshes about once a minute without saving. An embedded image puts its stored file size first, using the bytes kept for that asset, for example `0.3MB | 3m ago | 15/11`. A file under 0.1 MB shows `<0.1MB`. An undated embedded image with a known size shows `0.3MB | -`. An external image, or an embedded image whose asset is missing, keeps the date alone. The label still appears only while the note is hovered, selected, or focused, unless Project → Experimental features has Dates always shown turned on. A copied or duplicated note gets a new time. A ZIP import keeps the times and the stored asset bytes.
 
 ## Search
 
@@ -77,6 +77,16 @@ Text, Markdown, and code notes can be password protected from the note's toolbar
 ## Image rotation
 
 Select an image and choose Rotate. A slider sets any angle from −180° to 180°. −15° and +15° step from the current angle, and Reset returns to 0°. The rectangular frame, resize handles, selection outline, and connection handles stay fixed. The picture rotates and scales inside the frame so the corners stay filled, and the extra pixels are clipped. At 0° the picture looks the same as before. Horizontal and vertical flips stay independent of the angle. Existing images start at 0°. The angle is kept across reload, offline use, ZIP export, and copy and paste.
+
+## Experimental features
+
+Project → Experimental features holds five display switches. They start off, and they are remembered in this browser only. They are not part of the board, and a ZIP does not change them. A read-only tab can still turn them on.
+
+- Readable titles when zoomed out: below half size, a note shows its first line in large text. A locked note says Password protected.
+- Note facts: a quiet header says whether the note is text, Markdown, code, or a mirror, and a footer counts tasks, words or lines, links, and mirrors. Notes shorter than 112 pixels keep the ordinary look.
+- Hidden text count: a note with more text than fits says how many lines are out of view.
+- Dates always shown: every note shows when it was last edited. An edit from today is brighter.
+- Group summaries: each group says how many items it holds and how many links touch them.
 
 ## Image optimization
 

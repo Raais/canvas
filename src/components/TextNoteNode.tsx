@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type ChangeEvent, type PointerEvent, type RefObject } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type PointerEvent, type RefObject } from 'react';
 import { Handle, NodeResizer, NodeToolbar, Position, type Node, type NodeProps } from '@xyflow/react';
 import { Bold, Code2, FileText, Highlighter, Italic, Link2, ListTodo, Lock, LockOpen, Palette, SquareStack, Strikethrough, Type, Unlink } from 'lucide-react';
 import { useBoardActions } from './board-context';
@@ -9,6 +9,9 @@ import { toggleBold, toggleHighlight, toggleItalic, toggleStrike } from '../doma
 import { MarkdownView } from './MarkdownView';
 import { useToolbarSide } from './use-toolbar-side';
 import { NodeDateLabel } from './NodeDateLabel';
+import { useExperiments } from './experiments';
+import { FACTS_MIN_HEIGHT, noteFacts, noteKind, overviewTitle } from '../domain/note-facts';
+import { useHiddenLines } from './use-hidden-lines';
 import { useOverflow } from './use-overflow';
 import { TEXT_MIN_WIDTH, TEXT_RESIZE_MIN_HEIGHT, type BackgroundTone, type CodeLanguage, type TextTone } from '../domain/types';
 
@@ -241,7 +244,27 @@ function TextNoteNodeComponent({ id, data, selected }: NodeProps<Node<TextNodeDa
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [hasSelection, setHasSelection] = useState(false);
-  const overflowY = useOverflow(contentRef, [data.text, data.editing, data.presentation, data.protected, data.unlocked, data.sourceFilename, data.mirror, data.mirrorCount, data.sourceMissing]);
+  const [roomy, setRoomy] = useState(false);
+  const content = [data.text, data.editing, data.presentation, data.protected, data.unlocked, data.sourceFilename, data.mirror, data.mirrorCount, data.sourceMissing];
+  const overflowY = useOverflow(contentRef, content);
+  const experiments = useExperiments();
+  const hidden = useHiddenLines(contentRef, experiments.flags.hidden, content);
+  const links = experiments.links.get(id) ?? 0;
+  const readable = !data.protected || data.unlocked;
+  const showFacts = experiments.flags.facts && roomy;
+
+  useLayoutEffect(() => {
+    const article = contentRef.current?.parentElement;
+    if (!experiments.flags.facts || !article) {
+      setRoomy(false);
+      return;
+    }
+    const update = () => setRoomy(article.clientHeight >= FACTS_MIN_HEIGHT);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(article);
+    return () => observer.disconnect();
+  }, [experiments.flags.facts]);
   const tone = `note-bg-${data.backgroundTone ?? 'default'} note-ink-${data.textTone ?? 'default'}`;
   const showChrome = selected || (data.editing && data.presentation === 'markdown');
   const zoomLocked = (selected || data.editing) && overflowY;
@@ -272,7 +295,7 @@ function TextNoteNodeComponent({ id, data, selected }: NodeProps<Node<TextNodeDa
   }, [data.editing, id]);
 
   return (
-    <article className={`text-note ${tone}${selected ? ' is-selected' : ''}${data.mirror ? ' is-mirror' : ''}${overflowY ? ' has-overflow' : ''}${zoomLocked ? ' nowheel' : ''}`} onDoubleClick={() => actions.beginEditing(id)}>
+    <article className={`text-note ${tone}${selected ? ' is-selected' : ''}${data.editing ? ' is-editing' : ''}${data.mirror ? ' is-mirror' : ''}${overflowY ? ' has-overflow' : ''}${zoomLocked ? ' nowheel' : ''}${hidden ? ' has-hidden' : ''}${showFacts ? ' has-facts' : ''}`} onDoubleClick={() => actions.beginEditing(id)}>
       <NodeResizer isVisible={selected} minWidth={TEXT_MIN_WIDTH} minHeight={TEXT_RESIZE_MIN_HEIGHT} />
       {showChrome ? <NoteChrome id={id} data={data} editorRef={editorRef} hasSelection={hasSelection} onSelection={setHasSelection} /> : null}
       {HANDLE_SIDES.map((side) => (
@@ -280,6 +303,13 @@ function TextNoteNodeComponent({ id, data, selected }: NodeProps<Node<TextNodeDa
           <span className="port-dot" style={{ transform: visualHandleTransform() }} />
         </Handle>
       ))}
+      {showFacts ? (
+        <p className="note-kind">
+          <span>{noteKind(data)}</span>
+          {data.sourceFilename && !data.editing ? <span className="note-kind-file" title={data.sourceFilename}>{data.sourceFilename}</span> : null}
+        </p>
+      ) : null}
+      {experiments.flags.titles ? <p className="note-overview" aria-hidden="true">{!readable ? 'Password protected' : data.mirror && data.sourceMissing ? 'Source unavailable' : overviewTitle(data.text, data.presentation)}</p> : null}
       <div className="text-note-content" ref={contentRef}>
         {data.sourceFilename && !data.editing ? <p className="source-filename" title={data.sourceFilename}>{data.sourceFilename}</p> : null}
         {data.sourceMissing ? <p className="source-filename">Source unavailable</p> : null}
@@ -331,6 +361,10 @@ function TextNoteNodeComponent({ id, data, selected }: NodeProps<Node<TextNodeDa
           <p className="text-body">{data.text || 'Empty note'}</p>
         )}
       </div>
+      {experiments.flags.hidden && hidden > 0 && !data.editing ? <p className="note-hidden" aria-hidden="true">{hidden} more {hidden === 1 ? 'line' : 'lines'}</p> : null}
+      {showFacts && readable && !data.editing ? (
+        <p className="note-facts">{noteFacts(data.text, data.presentation, links, data.mirror ? 0 : data.mirrorCount ?? 0).map((fact) => <span key={fact}>{fact}</span>)}</p>
+      ) : null}
       <NodeDateLabel iso={data.lastEditedAt} />
     </article>
   );

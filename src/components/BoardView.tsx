@@ -136,6 +136,9 @@ import { createAudioUrlKeeper, createObjectUrlRegistry, type ObjectUrlRegistry }
 import { errorMessage, SaveQueue, type SaveStatus } from '../persistence/save-queue';
 import { canonicalViewportUpdate } from '../project/viewport-write';
 import { BoardActionsProvider, type BoardActions } from './board-context';
+import { ExperimentProvider, type ExperimentState } from './experiments';
+import { groupSummary, linkCounts } from '../domain/note-facts';
+import { experimentAttributes, readExperiments, writeExperiments, type Experiment, type Experiments } from '../project/experimental';
 import { edgeTypes } from './RelationshipEdge';
 import { SavedViewsPanel } from './SavedViewsPanel';
 import { AlchemyPanel, type AlchemyAction, type AlchemyResult } from './AlchemyPanel';
@@ -368,6 +371,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
   const [optimizeImages, setOptimizeImages] = useState(() => readOptimizeImages(browserStorage()));
   const optimizeRef = useRef(optimizeImages);
   optimizeRef.current = optimizeImages;
+  const [experiments, setExperiments] = useState(() => readExperiments(browserStorage()));
   const confirmingRef = useRef(false);
   searchOpenRef.current = searchOpen;
   viewsOpenRef.current = viewsOpen;
@@ -2265,6 +2269,16 @@ function BoardSurface({ session }: { session: SessionProps }) {
     if (alchemyId && !ingredient) setAlchemyId(null);
   }, [alchemyId, ingredient]);
   const aiAccess = useAiAccess(() => automationApi.current, browserStorage(), readOnly);
+  const experimentState = useMemo<ExperimentState>(() => {
+    const groups = new Map<string, string>();
+    if (experiments.groups) {
+      for (const node of board.nodes) {
+        if (node.kind === 'group') groups.set(node.id, groupSummary(board.nodes, board.edges, node.id));
+      }
+    }
+    const links = experiments.facts ? linkCounts(board.nodes, board.edges, inputLines(board.nodes)) : new Map<string, number>();
+    return { flags: experiments, links, groups };
+  }, [experiments, board.nodes, board.edges]);
 
   const projectedNodes = useMemo(() => {
     return nodeProjection.current.project(board.nodes, {
@@ -2810,8 +2824,10 @@ function BoardSurface({ session }: { session: SessionProps }) {
   return (
     <NodeClockProvider now={clock}>
     <BoardActionsProvider value={actions}>
+    <ExperimentProvider value={experimentState}>
       <div
         ref={boardEl}
+        {...experimentAttributes(experiments)}
         className={`${tool === 'frame' ? 'board is-framing' : 'board'}${tool === 'pen' || tool === 'eraser' ? ' is-inking' : ''}${atlasActive ? ' has-dither-atlas' : ''}${contoursActive ? ' has-topographic-contours' : ''}`}
         onDragEnter={(event) => {
           const types = dragTypes(event.dataTransfer);
@@ -2957,6 +2973,12 @@ function BoardSurface({ session }: { session: SessionProps }) {
               rendererVersion={board.ditherAtlas?.rendererVersion ?? null}
               optimizeImages={optimizeImages}
               physicsEnabled={physicsIsEnabled(board)}
+              experiments={experiments}
+              onExperiment={(id: Experiment, enabled: boolean) => {
+                const next: Experiments = { ...experiments, [id]: enabled };
+                setExperiments(next);
+                writeExperiments(browserStorage(), next);
+              }}
               readOnly={readOnly}
               aiAccess={<AiAccessSection access={aiAccess} readOnly={readOnly} />}
               onPhysicsEnabled={(enabled) => {
@@ -3489,6 +3511,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
           {chromeHidden ? <Eye size={16} strokeWidth={1.75} /> : <EyeOff size={16} strokeWidth={1.75} />}
         </button>
       </div>
+    </ExperimentProvider>
     </BoardActionsProvider>
     </NodeClockProvider>
   );

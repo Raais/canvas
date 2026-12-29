@@ -1,11 +1,12 @@
 import { SlidersHorizontal } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ATLAS_LAB_ENABLED } from '../backgrounds/atlas-tuning';
 import { archivePressure } from '../ingest/admission';
 import { WEBP_OPTIMIZER_LABEL } from '../ingest/image-optimizer-config';
 import type { LogicalUsage } from '../project/storage';
 import { formatBytes, formatOriginEstimate } from '../project/storage';
 import type { BackgroundPattern } from '../domain/types';
+import { EXPERIMENTS, type Experiment, type Experiments } from '../project/experimental';
 
 type ProjectMenuProps = {
   open: boolean;
@@ -18,6 +19,8 @@ type ProjectMenuProps = {
   rendererVersion: 1 | 2 | 3 | null;
   optimizeImages: boolean;
   physicsEnabled: boolean;
+  experiments: Experiments;
+  onExperiment: (id: Experiment, enabled: boolean) => void;
   readOnly: boolean;
   aiAccess: ReactNode;
   onPhysicsEnabled: (enabled: boolean) => void;
@@ -47,6 +50,8 @@ export function ProjectMenu({
   rendererVersion,
   optimizeImages,
   physicsEnabled,
+  experiments,
+  onExperiment,
   readOnly,
   aiAccess,
   onPhysicsEnabled,
@@ -63,7 +68,8 @@ export function ProjectMenu({
   onBlank,
   onClear,
   onPersist,
-}: ProjectMenuProps) {
+ }: ProjectMenuProps) {
+  const [experimentsOpen, setExperimentsOpen] = useState(false);
   const origin = formatOriginEstimate(estimate);
   return (
     <div className="project-menu">
@@ -138,6 +144,27 @@ export function ProjectMenu({
             </button>
             <p className="project-note">Resize large images and compress them to WebP before saving. Saves storage space but may soften fine details and text. Existing images are unchanged.</p>
             <p className="project-note">{WEBP_OPTIMIZER_LABEL}</p>
+          </section>
+          <div className="project-divider" />
+          <section className="pattern-section">
+            <button type="button" className="experiment-toggle" aria-expanded={experimentsOpen} onClick={() => setExperimentsOpen((value) => !value)}>
+              <span>Experimental features</span>
+              <span className="experiment-count">{EXPERIMENTS.filter(({ id }) => experiments[id]).length} of {EXPERIMENTS.length} on</span>
+            </button>
+            {experimentsOpen ? (
+              <div className="experiment-list">
+                <p className="project-note">These change only how this browser draws the board. They are not saved with it.</p>
+                {EXPERIMENTS.map(({ id, label, note }) => (
+                  <div key={id} className="experiment">
+                    <button type="button" role="switch" className="storage-toggle" aria-checked={experiments[id]} onClick={() => onExperiment(id, !experiments[id])}>
+                      <span>{label}</span>
+                      <span className={experiments[id] ? 'switch is-on' : 'switch'} aria-hidden="true" />
+                    </button>
+                    <p className="project-note">{note}</p>
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </section>
           <div className="project-divider" />
           {aiAccess}
