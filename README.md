@@ -4,7 +4,7 @@
 
 canvas is a local-first spatial notebook and moodboard. Arrange text, Markdown, code, images, file attachments, voice notes, links, drawings, and groups on an infinite canvas. The board stays in this browser. There is no account, backend, or upload server.
 
-A new board starts dark. Project → Canvas background can switch it to light, and can use dots, a grid, a cross, a blank canvas, Dither Atlas, or topographic contours. An existing board keeps the background it already saved.
+The first board follows the system's light or dark theme. The sun and moon button changes it. Project → Canvas background can use dots, a grid, a cross, a blank canvas, Dither Atlas, or topographic contours. An existing board keeps the background it already saved.
 
 ## What you can do
 
@@ -12,13 +12,13 @@ A new board starts dark. Project → Canvas background can switch it to light, a
 - Switch a note between text and code. Clearly fenced code is recognized when it is pasted.
 - Lock an image to its ratio, or stretch it to the frame.
 - Drag a group from its title or from empty space inside the frame. Dragging a note inside the frame moves only that note.
-- Choose dark or light for the open board. The choice is saved with the board and restored from a ZIP archive. A new board starts dark. The operating system does not change it.
+- Choose dark or light for the open board. The choice is saved with the board and restored from a ZIP archive. The first board starts with the system's theme, and clearing the board keeps the current one. After that, the operating system does not change it.
 - Flip an image horizontally or vertically. The original image bytes stay unchanged. Rotate turns the picture inside its frame.
 - Draw an undirected link by dragging from one handle to another. A new link remembers its rest length and does not pull until it is stretched. Select one link to give it a short label, or to draw it solid, dashed, or as a red string. The label and style do not change the tether.
 - Press Cmd+K or Ctrl+K, or the search icon, to find note text, group labels, and dates. Search stays in this browser and is not saved.
 - Save the current camera as a named view and return to it later. Views are part of the board, and they stay put when a note edit is undone.
 - Group notes from a selection or with the Frame tool. Groups stay flat, move as one body, and keep their children at the same world position when grouped or ungrouped.
-- Undo and redo recent edits until the page reloads. History is not stored in IndexedDB.
+- Undo and redo recent edits until the page reloads. If the change is off-screen, the view moves to it. History is not stored in IndexedDB.
 - Read the cursor and the selected object in world coordinates.
 - Press G with one node selected to bring that node into view. Press Z with nothing selected to zoom out as far as the canvas allows, keeping the current center in place. Press U to shrink that node to its smallest allowed size. Press [ to zoom out one step and ] to zoom in, the same steps as the zoom buttons, or hold either to keep going. Cmd+G or Ctrl+G still groups the selection, and Shift with that shortcut ungroups it.
 - Press Shift+C with one node selected to copy what is inside it: a stored image as a picture, a linked image or website as its address, and a note as its text. The picture is the original, without rotation or flips, converted to PNG. A GIF copies its first frame. Cmd+C or Ctrl+C still copies the node itself.

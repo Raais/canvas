@@ -68,7 +68,7 @@ import { findFunction } from '../alchemy/functions';
 import { resultLook } from '../alchemy/look';
 import { planCopy, writeImage } from '../editor/copy-contents';
 import { connectNodes, deleteEdges, hasUndirectedLink } from '../domain/graph';
-import { cameraDuration, farthestZoom, frameViewport, noteJumpZoom } from '../domain/camera';
+import { cameraDuration, createZoomSteps, farthestZoom, frameViewport, noteJumpZoom, revealChange } from '../domain/camera';
 import { setEdgeLabel, setEdgeStyle } from '../domain/relationships';
 import { editSavedView, recallViewport } from '../domain/saved-views';
 import { centerOf, contentSignature, resultBounds, type SearchOutcome } from '../domain/search';
@@ -197,6 +197,7 @@ type Tool = CanvasTool;
 
 /** Steps wait for a pause in typing. */
 const STEP_TYPING_DELAY = 180;
+const ZOOM_STEP_TIME = 150;
 
 const nodeTypes = {
   step: StepNode,
@@ -259,6 +260,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
   const [reminder, setReminder] = useState(() => backupReminder(session.board, readBackupRecord(browserStorage(), session.board.id), Date.now()));
   const leavingRef = useRef(false);
   const lastZoomStep = useRef(0);
+  const [nextZoom] = useState(() => createZoomSteps(ZOOM_STEP_TIME));
   const [readOnly, setReadOnly] = useState(false);
   const [unlockEpoch, setUnlockEpoch] = useState(0);
   const [alchemyId, setAlchemyId] = useState<string | null>(null);
@@ -1015,7 +1017,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
     replaceSelection(next.nodes.filter((node) => !previous.has(node.id) && (node.kind === 'group' || !node.parentId)).map((node) => node.id));
   }
 
-  function restoreHistory(direction: 'undo' | 'redo') {
+  function restoreHistory(direction: 'undo' | 'redo', reveal = false) {
     if (blockedRef.current) return;
     const current = boardRef.current;
     const result = direction === 'undo' ? undoHistory(historyRef.current, current) : redoHistory(historyRef.current, current);
@@ -1028,6 +1030,20 @@ function BoardSurface({ session }: { session: SessionProps }) {
     reconcile(current, result.board);
     queue.saveNow();
     setUrlEpoch((value) => value + 1);
+    if (!reveal) return;
+    const { width, height } = paneSize();
+    const viewport = revealChange(current, result.board, flowRef.current.getViewport(), width, height);
+    if (viewport) void flowRef.current.setViewport(viewport, { duration: cameraDuration(250) });
+  }
+
+  function stepZoom(direction: 'in' | 'out') {
+    const zoom = nextZoom(direction, flowRef.current.getViewport().zoom, performance.now());
+    void flowRef.current.zoomTo(zoom, { duration: cameraDuration(ZOOM_STEP_TIME) }).then(() => {
+      const next = canonicalViewportUpdate(blockedRef.current, boardRef.current, flowRef.current.getViewport());
+      if (!next) return;
+      replaceBoard(next);
+      queue.schedule(300);
+    });
   }
 
   function copyContents() {
@@ -1268,8 +1284,9 @@ function BoardSurface({ session }: { session: SessionProps }) {
   }
 
   const commands = useRef({
-    undo: () => restoreHistory('undo'),
-    redo: () => restoreHistory('redo'),
+    undo: () => restoreHistory('undo', true),
+    redo: () => restoreHistory('redo', true),
+    zoom: stepZoom,
     group: groupSelected,
     ungroup: ungroupSelected,
     duplicate: duplicateSelected,
@@ -1279,8 +1296,9 @@ function BoardSurface({ session }: { session: SessionProps }) {
     alchemy: openAlchemy,
   });
   commands.current = {
-    undo: () => restoreHistory('undo'),
-    redo: () => restoreHistory('redo'),
+    undo: () => restoreHistory('undo', true),
+    redo: () => restoreHistory('redo', true),
+    zoom: stepZoom,
     group: groupSelected,
     ungroup: ungroupSelected,
     duplicate: duplicateSelected,
@@ -1457,13 +1475,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
         // A held key repeats faster than is comfortable to zoom, so steps are spaced out.
         if (event.repeat && event.timeStamp - lastZoomStep.current < 110) return;
         lastZoomStep.current = event.timeStamp;
-        const step = zoomStep === 'in' ? flowRef.current.zoomIn : flowRef.current.zoomOut;
-        void step({ duration: cameraDuration(150) }).then(() => {
-          const next = canonicalViewportUpdate(blockedRef.current, boardRef.current, flowRef.current.getViewport());
-          if (!next) return;
-          replaceBoard(next);
-          queue.schedule(300);
-        });
+        commands.current.zoom(zoomStep);
         return;
       }
       if (zoomOutKey(event.key, selectedRef.current.length) && !plainShortcutBlocked({
@@ -2094,9 +2106,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
 
   function zoomOutFromHere() {
     const viewport = flowRef.current.getViewport();
-    const pane = document.querySelector('.react-flow');
-    const width = pane instanceof HTMLElement ? pane.clientWidth : window.innerWidth;
-    const height = pane instanceof HTMLElement ? pane.clientHeight : window.innerHeight;
+    const { width, height } = paneSize();
     void flowRef.current.setViewport(farthestZoom(viewport, width, height), { duration: cameraDuration(250) });
   }
 
@@ -2106,9 +2116,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
     if (!bounds || !node) return;
     const duration = cameraDuration(250);
     if (node.kind === 'group') {
-      const pane = document.querySelector('.react-flow');
-      const width = pane instanceof HTMLElement ? pane.clientWidth : window.innerWidth;
-      const height = pane instanceof HTMLElement ? pane.clientHeight : window.innerHeight;
+      const { width, height } = paneSize();
       void flowRef.current.setViewport(frameViewport(bounds, width, height), { duration });
     }
     else {
@@ -2179,12 +2187,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
     selection: () => selectedRef.current,
     editingId: () => editingRef.current,
     viewport: () => flowRef.current.getViewport(),
-    pane() {
-      const pane = document.querySelector('.react-flow');
-      return pane instanceof HTMLElement
-        ? { width: pane.clientWidth, height: pane.clientHeight }
-        : { width: window.innerWidth, height: window.innerHeight };
-    },
+    pane: paneSize,
     busy: automationBusy,
     commit: commitAutomation,
     moveCamera(viewport) {
@@ -2889,6 +2892,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
           onPenBrush={setPenBrush}
           onGroup={groupSelected}
           onUngroup={ungroupSelected}
+          onZoom={stepZoom}
           onViewport={(viewport) => {
             const next = canonicalViewportUpdate(blockedRef.current, boardRef.current, viewport);
             if (!next) return;
@@ -3117,9 +3121,9 @@ function BoardSurface({ session }: { session: SessionProps }) {
                     setConfirming(null);
                     return;
                   }
-                  void replaceActive(createEmptyBoard(), []);
+                  void replaceActive(createEmptyBoard(undefined, boardRef.current.appearance), []);
                 } else if (confirming.kind === 'blank' || confirming.kind === 'clear') {
-                  void replaceActive(createEmptyBoard(), []);
+                  void replaceActive(createEmptyBoard(undefined, boardRef.current.appearance), []);
                 }
               }}
             >
@@ -3489,6 +3493,13 @@ function selectionReadout(board: Board, ids: readonly string[]): string | null {
   if (!node) return null;
   const world = worldTopLeft(board.nodes, node);
   return `Selected  X: ${Math.round(world.x)}  Y: ${Math.round(world.y)}`;
+}
+
+function paneSize(): { width: number; height: number } {
+  const pane = document.querySelector('.react-flow');
+  return pane instanceof HTMLElement
+    ? { width: pane.clientWidth, height: pane.clientHeight }
+    : { width: window.innerWidth, height: window.innerHeight };
 }
 
 function asHandle(value: string | null | undefined): HandleSide {

@@ -186,6 +186,11 @@ export function openSession(): Promise<{ database: CanvasDatabase; board: Board;
   return opening;
 }
 
+/** Only for the very first board. After that the theme belongs to the board. */
+export function systemAppearance(): Appearance {
+  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+}
+
 async function initialize(): Promise<{ database: CanvasDatabase; board: Board; assets: AssetRecord[] }> {
   const database = await openDatabase();
   const transaction = database.transaction('board', 'readwrite');
@@ -196,7 +201,7 @@ async function initialize(): Promise<{ database: CanvasDatabase; board: Board; a
     if (!existing) throw new Error('The stored board could not be read. It was left unchanged.');
     return { database, ...existing };
   }
-  const board = createEmptyBoard();
+  const board = createEmptyBoard(undefined, systemAppearance());
   transaction.store.put(board, ACTIVE_BOARD_KEY);
   await transaction.done;
   return { database, board, assets: [] };

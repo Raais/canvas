@@ -77,7 +77,7 @@ import {
 
 const PASTE_STAGGER = 36;
 
-export function createEmptyBoard(now = new Date().toISOString()): Board {
+export function createEmptyBoard(now = new Date().toISOString(), appearance: Appearance = 'dark'): Board {
   return {
     schemaVersion: SCHEMA_VERSION,
     id: crypto.randomUUID(),
@@ -85,7 +85,7 @@ export function createEmptyBoard(now = new Date().toISOString()): Board {
     createdAt: now,
     updatedAt: now,
     revision: 1,
-    appearance: 'dark',
+    appearance,
     backgroundPattern: 'dither-atlas',
     ditherAtlas: { seed: seedFromProjectName('Untitled board'), rendererVersion: 3 },
     nodes: [],

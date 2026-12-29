@@ -27,6 +27,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useRef, type ReactNode } from 'react';
+import { cameraDuration } from '../domain/camera';
 import { DRAWING_COLORS } from '../domain/drawing';
 import { DRAWING_BRUSHES, type OrganicBrush } from '../domain/organic-ink';
 import type { DrawingColor } from '../domain/types';
@@ -68,6 +69,7 @@ type ToolbarProps = {
   onRecordVoice: () => void;
   readOnly?: boolean;
   onViewport: (viewport: { x: number; y: number; zoom: number }) => void;
+  onZoom: (direction: 'in' | 'out') => void;
   onTool: (tool: CanvasTool) => void;
   onPenColor: (color: DrawingColor) => void;
   onPenBrush: (brush: OrganicBrush) => void;
@@ -101,6 +103,7 @@ export function Toolbar({
   onRecordVoice,
   readOnly = false,
   onViewport,
+  onZoom,
   onTool,
   onPenColor,
   onPenBrush,
@@ -116,7 +119,7 @@ export function Toolbar({
 }: ToolbarProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const attachmentRef = useRef<HTMLInputElement>(null);
-  const { zoomIn, zoomOut, fitView, getViewport } = useReactFlow();
+  const { fitView, getViewport } = useReactFlow();
   const StatusIcon = STATUS_ICON[status];
 
   function settle(action: () => Promise<boolean>) {
@@ -240,13 +243,13 @@ export function Toolbar({
       </div>
       <div className="rail rail-left">
         <div className="toolbar-group rail-group">
-          <button type="button" className="icon-button" aria-label="Zoom in" title="Zoom in" onClick={() => settle(() => zoomIn({ duration: 150 }))}>
+          <button type="button" className="icon-button" aria-label="Zoom in" title="Zoom in" onClick={() => onZoom('in')}>
             <ZoomIn size={17} strokeWidth={1.75} />
           </button>
-          <button type="button" className="icon-button" aria-label="Zoom out" title="Zoom out" onClick={() => settle(() => zoomOut({ duration: 150 }))}>
+          <button type="button" className="icon-button" aria-label="Zoom out" title="Zoom out" onClick={() => onZoom('out')}>
             <ZoomOut size={17} strokeWidth={1.75} />
           </button>
-          <button type="button" className="icon-button" aria-label="Fit" title="Fit" onClick={() => settle(() => fitView({ padding: 0.2, duration: 150 }))}>
+          <button type="button" className="icon-button" aria-label="Fit" title="Fit" onClick={() => settle(() => fitView({ padding: 0.2, duration: cameraDuration(150) }))}>
             <Scan size={17} strokeWidth={1.75} />
           </button>
           <button type="button" className="icon-button" aria-pressed={viewsOpen} aria-label="Saved views" title="Saved views" onClick={onToggleViews}>

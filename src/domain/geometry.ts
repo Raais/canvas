@@ -73,20 +73,23 @@ export function contentExtent(nodes: readonly BoardNode[], groupId: string): { r
 }
 
 export function boundsOfNodes(nodes: readonly BoardNode[], ids: readonly string[]): Rect | null {
-  const selected = ids
+  return unionRect(ids
     .map((id) => nodes.find((node) => node.id === id))
-    .filter((node): node is BoardNode => Boolean(node));
-  if (selected.length === 0) return null;
+    .filter((node): node is BoardNode => Boolean(node))
+    .map((node) => worldBounds(nodes, node)));
+}
+
+export function unionRect(rects: readonly Rect[]): Rect | null {
+  if (rects.length === 0) return null;
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
-  for (const node of selected) {
-    const bounds = worldBounds(nodes, node);
-    minX = Math.min(minX, bounds.x);
-    minY = Math.min(minY, bounds.y);
-    maxX = Math.max(maxX, bounds.x + bounds.width);
-    maxY = Math.max(maxY, bounds.y + bounds.height);
+  for (const rect of rects) {
+    minX = Math.min(minX, rect.x);
+    minY = Math.min(minY, rect.y);
+    maxX = Math.max(maxX, rect.x + rect.width);
+    maxY = Math.max(maxY, rect.y + rect.height);
   }
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }

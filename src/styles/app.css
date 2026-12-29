@@ -30,6 +30,14 @@
   --pen-rose: #e2b1a0;
   --pen-sand: #e0c59a;
   --missing: #1b2026;
+  --link: var(--accent);
+  --ink-blue: #8eacc6;
+  --ink-sage: #7ea58a;
+  --ink-warm: #d7b08a;
+  --code-keyword: #d7b08a;
+  --code-string: #8eae98;
+  --code-number: #8eacc6;
+  --code-name: #d7a3a8;
   --handle-scale: 1;
   --radius-control: 9999px;
   --radius-card: 20px;
@@ -58,7 +66,7 @@ html[data-theme='light'] {
   --surface-2: #ebe6df;
   --line: #d8d1c7;
   --text: #2c2926;
-  --muted: #6f685f;
+  --muted: #69625a;
   --accent: #3d6f92;
   --accent-ink: #1e4f74;
   --danger: #8d3d32;
@@ -78,6 +86,13 @@ html[data-theme='light'] {
   --pen-rose: #9a4038;
   --pen-sand: #8a6232;
   --missing: #f7f4ef;
+  --ink-blue: #3e6280;
+  --ink-sage: #3f6b50;
+  --ink-warm: #8a5a32;
+  --code-keyword: #855528;
+  --code-string: #3b664c;
+  --code-number: #3a5e7c;
+  --code-name: #8f4550;
 }
 
 * { box-sizing: border-box; }
@@ -322,7 +337,9 @@ button:disabled { opacity: 0.45; cursor: default; }
   background: transparent;
   color: var(--text);
 }
-.pen-swatch { width: 16px; height: 16px; padding: 0; }
+/* The circle is 16px; the space around it is clickable too. */
+.chrome button.pen-swatch { position: relative; width: 16px; height: 16px; margin: 0 4px; padding: 0; }
+.pen-swatch::after { content: ''; position: absolute; inset: -7px; }
 .pen-brush { padding: 0 8px; font: inherit; font-size: 12px; white-space: nowrap; }
 .chrome button.pen-swatch.stroke-ink,
 .chrome button.pen-swatch.stroke-ink:hover,
@@ -1720,7 +1737,7 @@ button:focus-visible, .title-input:focus-visible, select:focus-visible {
   border-color: var(--accent);
   background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.2 6.4 11l6.1-6.2' fill='none' stroke='%2314171B' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center / 12px no-repeat;
 }
-html[data-theme='light'] .md-check:checked { background-color: var(--accent); }
+html[data-theme='light'] .md-check:checked { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.2 6.4 11l6.1-6.2' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E"); }
 .code-view { position: relative; height: 100%; }
 .code-label {
   position: absolute;
@@ -1736,21 +1753,41 @@ html[data-theme='light'] .md-check:checked { background-color: var(--accent); }
 .note-bg-sand { background: color-mix(in srgb, #c6b089 26%, var(--surface)); }
 .note-bg-rose { background: color-mix(in srgb, #d7a3a8 24%, var(--surface)); }
 .note-ink-muted { color: var(--muted); }
-.note-ink-blue { color: #8eacc6; }
-.note-ink-sage { color: #7ea58a; }
-.note-ink-warm { color: #d7b08a; }
-html[data-theme='light'] .note-ink-blue { color: #3e6280; }
-html[data-theme='light'] .note-ink-sage { color: #3f6b50; }
-html[data-theme='light'] .note-ink-warm { color: #8a5a32; }
+.note-ink-blue { color: var(--ink-blue); }
+.note-ink-sage { color: var(--ink-sage); }
+.note-ink-warm { color: var(--ink-warm); }
+/* Coloured notes are lighter than plain ones in dark mode and darker in light mode, so their text needs more contrast. */
+.text-note:is(.note-bg-slate, .note-bg-sage, .note-bg-sand, .note-bg-rose) {
+  --muted: #b7c1cd;
+  --link: #b0cae1;
+  --ink-blue: #b0cae1;
+  --ink-sage: #a9cdb3;
+  --ink-warm: #e3c29f;
+  --code-keyword: #e3c29f;
+  --code-string: #a9cdb3;
+  --code-number: #b0cae1;
+  --code-name: #e6bbbf;
+}
+html[data-theme='light'] .text-note:is(.note-bg-slate, .note-bg-sage, .note-bg-sand, .note-bg-rose) {
+  --muted: #69625a;
+  --link: #33617f;
+  --ink-blue: #3e6280;
+  --ink-sage: #3f6b50;
+  --ink-warm: #8a5a32;
+  --code-keyword: #855528;
+  --code-string: #3b664c;
+  --code-number: #3a5e7c;
+  --code-name: #8f4550;
+}
 
 .markdown-body { height: 100%; overflow: auto; padding: 12px 14px; font-size: 14px; }
 .markdown-body h1, .markdown-body h2, .markdown-body h3 { margin: 0 0 6px; font-size: 15px; }
 .markdown-body p, .markdown-body ul, .markdown-body ol { margin: 0 0 8px; }
 .markdown-body a:link,
 .markdown-body a:visited {
-  color: var(--accent);
+  color: var(--link);
   text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  text-decoration-color: color-mix(in srgb, var(--link) 70%, transparent);
   text-underline-offset: 2px;
 }
 .markdown-body a:hover {
@@ -1775,11 +1812,11 @@ html[data-theme='light'] .note-ink-warm { color: #8a5a32; }
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--muted) 75%, transparent) transparent;
 }
-.hl-keyword { color: #d7b08a; }
-.hl-string { color: #8eae98; }
+.hl-keyword { color: var(--code-keyword); }
+.hl-string { color: var(--code-string); }
 .hl-comment { color: var(--muted); }
-.hl-number, .hl-literal { color: #8eacc6; }
-.hl-function, .hl-type { color: #d7a3a8; }
+.hl-number, .hl-literal { color: var(--code-number); }
+.hl-function, .hl-type { color: var(--code-name); }
 .image-note.is-square .image-clip, .image-note.is-square .image-missing { border-radius: 0; }
 
 .pdf-layer {
@@ -1882,4 +1919,13 @@ html[data-theme='light'] .pdf-stage { background: #d7d2cb; }
   .react-flow__edge.xray-edge-match,
   .react-flow__edge.xray-edge-context,
   .react-flow__edge.xray-edge-dim { transition: none; }
+}
+
+/* A press shows at once. Only the look changes, so the click target stays the same size. */
+button:not(:disabled):active, label.file-action:active { opacity: 0.65; }
+.icon-button:not(:disabled):active svg { scale: 0.88; }
+
+@media (prefers-contrast: more) {
+  :root { --line: #7f8c9b; --muted: #b7c1cd; --edge: #b7c1cd; }
+  html[data-theme='light'] { --line: #857c72; --muted: #57504a; --edge: #57504a; }
 }
