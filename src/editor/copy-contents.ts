@@ -29,6 +29,10 @@ export function planCopy(board: Board, selected: readonly string[], unlockedText
       const source = resolveMirrorSource(board, node.id);
       return source ? copyNote(source.text) : { kind: 'none', reason: 'The original of this mirror is missing.' };
     }
+    case 'script':
+      return node.source
+        ? { kind: 'text', text: node.source, done: 'Script source copied.' }
+        : { kind: 'none', reason: 'This script has no source to copy.' };
     case 'step': {
       const result = steps?.get(node.id);
       if (!result?.ok) return { kind: 'none', reason: result?.pending ? result.error : 'This step has no result yet.' };

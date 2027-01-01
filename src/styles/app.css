@@ -2087,6 +2087,16 @@ button:not(:disabled):active, label.file-action:active { opacity: 0.65; }
 .result-key { color: var(--accent); }
 .result-children { margin-left: 16px; }
 .result-flag { color: var(--muted); font-size: 11px; }
+.script-note { display: flex; flex-direction: column; background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
+.script-note.has-failed { border-color: color-mix(in srgb, var(--danger) 60%, var(--line)); }
+.script-card-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px 0; }
+.script-card-head strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.script-badge { font-size: 11px; color: var(--muted); }
+.script-card-tools { display: flex; gap: 2px; }
+.script-card-source { margin: 8px 10px 0; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow: hidden; max-height: 4.2em; }
+.script-card-status { margin: 8px 10px 10px; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.script-name { min-width: 120px; max-width: 220px; }
+.script-recover { position: fixed; right: 24px; bottom: 24px; z-index: 47; display: flex; gap: 8px; }
 @media (max-width: 860px) {
   .script-layer { padding: 0; }
   .script-playground { border-radius: 0; }

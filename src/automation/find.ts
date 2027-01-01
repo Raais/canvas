@@ -13,7 +13,7 @@ const CLUSTER_SAMPLE = 8;
 /** Leaves out the scattered-letter matches that suit a search box but mislead an agent. */
 const MIN_SCORE = 250;
 
-const KINDS = ['text', 'group', 'image', 'file', 'website', 'voice', 'suitcase', 'drawing', 'mirror', 'step'] as const;
+const KINDS = ['text', 'group', 'image', 'file', 'website', 'voice', 'suitcase', 'drawing', 'mirror', 'step', 'script'] as const;
 
 export const FIND_FIELDS = {
   text: { type: 'string', about: 'Words to look for in notes, group names, file names, website titles and addresses, and the results of live steps.', max: 500, optional: true },

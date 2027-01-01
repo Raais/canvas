@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 19 as const;
+export const SCHEMA_VERSION = 20 as const;
 export const MIRROR_LIMIT = 200;
 export const MAX_SAVED_VIEWS = 32;
 export const MAX_SAVED_VIEW_NAME = 60;
@@ -33,6 +33,12 @@ export const STEP_MIN_HEIGHT = 40;
 /** Below this height a step shows only its name. */
 export const STEP_OPEN_HEIGHT = 72;
 export const STEP_OPTION_LIMIT = 500;
+export const SCRIPT_NOTE_WIDTH = 320;
+export const SCRIPT_NOTE_HEIGHT = 220;
+export const SCRIPT_MIN_WIDTH = 180;
+export const SCRIPT_MIN_HEIGHT = 104;
+export const SCRIPT_TITLE_LIMIT = 120;
+export type ScriptLanguage = 'javascript' | 'typescript';
 export const IMAGE_MIN_SIZE = 48;
 export const IMAGE_MAX_WIDTH = 360;
 export const IMAGE_MAX_HEIGHT = 280;
@@ -180,6 +186,25 @@ export type MirrorNode = {
   lastEditedAt: string;
 };
 
+/** A persistent JavaScript or TypeScript snippet. Results stay in memory and are never stored. */
+export type ScriptNode = {
+  id: string;
+  kind: 'script';
+  parentId?: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  title: string;
+  language: ScriptLanguage;
+  source: string;
+  inputText: string;
+  configVersion: 1;
+  backgroundTone?: BackgroundTone;
+  textTone?: TextTone;
+  lastEditedAt: string;
+};
+
 /** Runs one text function on its input. The result is computed when needed and never stored. */
 export type StepNode = {
   id: string;
@@ -270,7 +295,7 @@ export type GroupNode = {
   backgroundTone?: BackgroundTone;
 };
 
-export type ContentNode = TextNode | ImageNode | FileNode | WebsiteNode | DrawingNode | VoiceNode | SuitcaseNode | MirrorNode | StepNode;
+export type ContentNode = TextNode | ImageNode | FileNode | WebsiteNode | DrawingNode | VoiceNode | SuitcaseNode | MirrorNode | StepNode | ScriptNode;
 
 export type BoardNode = ContentNode | GroupNode;
 

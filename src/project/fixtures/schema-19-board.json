@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 19,
+  "id": "schema-19-fixture",
+  "title": "Schema 19 fixture",
+  "createdAt": "2026-12-01T00:00:00.000Z",
+  "updatedAt": "2027-01-01T18:02:59.737Z",
+  "revision": 9,
+  "appearance": "dark",
+  "backgroundPattern": "dither-atlas",
+  "ditherAtlas": {
+    "seed": 2454452552,
+    "rendererVersion": 3
+  },
+  "nodes": [
+    {
+      "id": "note-prose",
+      "kind": "text",
+      "x": -80,
+      "y": -30,
+      "width": 240,
+      "height": 140,
+      "text": "ordinary note",
+      "lastEditedAt": "2026-12-01T00:00:00.000Z"
+    },
+    {
+      "id": "note-code",
+      "kind": "text",
+      "x": 20,
+      "y": 20,
+      "width": 240,
+      "height": 140,
+      "text": "const n = 1;",
+      "lastEditedAt": "2026-12-01T00:00:00.000Z",
+      "presentation": "code",
+      "language": "JavaScript",
+      "codeLanguage": "javascript",
+      "parentId": "7e206053-fc29-4f76-a155-4c7f7a99397d"
+    },
+    {
+      "id": "note-ts",
+      "kind": "text",
+      "x": 300,
+      "y": 20,
+      "width": 240,
+      "height": 140,
+      "text": "const n: number = 1;",
+      "lastEditedAt": "2026-12-01T00:00:00.000Z",
+      "presentation": "code",
+      "language": "TypeScript",
+      "codeLanguage": "typescript",
+      "parentId": "7e206053-fc29-4f76-a155-4c7f7a99397d"
+    },
+    {
+      "id": "6cf7212a-0d3b-4032-aa80-fb6dc2fe72e1",
+      "kind": "mirror",
+      "sourceId": "note-prose",
+      "x": 188,
+      "y": -2,
+      "width": 240,
+      "height": 140,
+      "lastEditedAt": "2026-12-01T00:00:00.000Z"
+    },
+    {
+      "id": "95aaf6b1-55c1-48aa-aaa6-673090a36a96",
+      "kind": "step",
+      "inputId": "note-prose",
+      "functionId": "upper",
+      "x": 188,
+      "y": -270,
+      "width": 240,
+      "height": 142
+    },
+    {
+      "id": "7e206053-fc29-4f76-a155-4c7f7a99397d",
+      "kind": "group",
+      "x": 180,
+      "y": -50,
+      "width": 560,
+      "height": 180,
+      "label": "Group"
+    }
+  ],
+  "edges": [
+    {
+      "id": "32ff957d-55c0-4f98-8824-623d55107116",
+      "sourceId": "note-code",
+      "targetId": "note-ts",
+      "sourceHandle": "right",
+      "targetHandle": "left",
+      "restLength": 40
+    }
+  ],
+  "savedViews": [
+    {
+      "id": "view-1",
+      "name": "Start",
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 1
+      }
+    }
+  ],
+  "viewport": {
+    "x": 0,
+    "y": 0,
+    "zoom": 1
+  }
+}

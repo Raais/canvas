@@ -29,7 +29,6 @@ export const LIMITS = {
   draftBytes: 5 * 1024 * 1024,
 } as const;
 
-export const ENGINE_LABEL = 'quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0 capped';
 export const COMPILER_VERSION = '6.0.3';
 export const COMPILER_TARGET = 'ES2022';
 export const CAPPED_WASM_SHA256 = '138cd1426f303b0508b0aad7f04f391eabcb919011c800f5922dc053d37f21aa';

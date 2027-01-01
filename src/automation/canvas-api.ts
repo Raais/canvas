@@ -192,7 +192,7 @@ export function createCanvasApi(host: CanvasHost, session: string = crypto.rando
         camera: describeCamera(host.viewport(), host.pane()),
         selection: [...host.selection()],
         editing: host.editingId(),
-        nodes: nodes.map((node) => describeNode(board, node, limit, host.results?.())),
+        nodes: nodes.map((node) => describeNode(board, node, limit, host.results?.(), Boolean(wanted))),
         links: edges.map(describeLink),
       };
     },

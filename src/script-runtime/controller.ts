@@ -1,4 +1,5 @@
-import { ENGINE_LABEL, LIMITS } from './limits';
+import { ENGINE_LABEL } from './engine-label';
+import { LIMITS } from './limits';
 import {
   parseInputText,
   validateCompileResult,
@@ -212,10 +213,28 @@ export class RuntimeController {
     return this.completions.get(this.completionKey(jobId, generation)) ?? null;
   }
 
+  claimResult(jobId: string, generation: number): RunResult | null {
+    const key = this.completionKey(jobId, generation);
+    const result = this.completions.get(key) ?? null;
+    if (result) this.completions.delete(key);
+    return result;
+  }
+
+  releaseResult(jobId: string, generation: number): void {
+    this.completions.delete(this.completionKey(jobId, generation));
+  }
+
+  completionStats(): { count: number; bytes: number } {
+    let bytes = 0;
+    for (const result of this.completions.values()) bytes += completionBytes(result);
+    return { count: this.completions.size, bytes };
+  }
+
   dispose(): void {
     this.stop();
     this.terminateWorkers();
     this.listeners.clear();
+    this.completions.clear();
   }
 
   private compileThenRun(job: ActiveJob): void {
@@ -446,7 +465,7 @@ export class RuntimeController {
 
   private recordCompletion(result: RunResult): void {
     this.completions.set(this.completionKey(result.jobId, result.generation), result);
-    if (this.completions.size > 32) {
+    if (this.completions.size > 8) {
       const oldest = this.completions.keys().next().value;
       if (oldest) this.completions.delete(oldest);
     }
@@ -506,6 +525,14 @@ export class RuntimeController {
       this.pending = null;
       next?.();
     }
+  }
+}
+
+function completionBytes(result: RunResult): number {
+  try {
+    return utf8Bytes(JSON.stringify(result));
+  } catch {
+    return LIMITS.resultBytes;
   }
 }
 

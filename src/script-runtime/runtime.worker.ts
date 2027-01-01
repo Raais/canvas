@@ -1,6 +1,7 @@
 import wasiWasmUrl from './engine/quickjs-capped.wasm?url';
 import { runWasi } from './adapters/wasi-adapter';
-import { ENGINE_LABEL, LIMITS } from './limits';
+import { ENGINE_LABEL } from './engine-label';
+import { LIMITS } from './limits';
 import {
   parseInputText,
   validateRunRequest,

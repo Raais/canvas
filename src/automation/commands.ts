@@ -31,7 +31,8 @@ import { connectNodes, deleteEdges, hasUndirectedLink } from '../domain/graph';
 import { detachNodes, duplicateSelection, expandGroup, groupSelection, moveToGroup, renameGroup, ungroup } from '../domain/groups';
 import { createMirror, detachMirror, expandDeletedMirrors, keepLinkedMirrors, mirrorDeletePlan, MIRROR_LIMIT_MESSAGE, textEditTarget } from '../domain/mirrors';
 import { setEdgeLabel, setEdgeStyle } from '../domain/relationships';
-import { DRAWING_STROKE_MAX, DRAWING_STROKE_MIN, MAX_DRAWING_POINTS, STEP_OPTION_LIMIT, TEXT_MIN_HEIGHT, TEXT_MIN_WIDTH, type Board, type BoardNode } from '../domain/types';
+import { createScriptNode, scriptFieldsProblem, updateScript } from '../domain/script';
+import { DRAWING_STROKE_MAX, DRAWING_STROKE_MIN, MAX_DRAWING_POINTS, SCRIPT_MIN_HEIGHT, SCRIPT_MIN_WIDTH, STEP_OPTION_LIMIT, TEXT_MIN_HEIGHT, TEXT_MIN_WIDTH, type Board, type BoardNode } from '../domain/types';
 import { websiteFromExplicit } from '../domain/websites';
 import { BACKGROUND_TONES, CODE_LANGUAGES, describeFields, EDGE_STYLES, isRecord, MAX_TEXT, PRESENTATIONS, readFields, TEXT_TONES, type Args, type Failure, type Fields } from './fields';
 
@@ -134,6 +135,84 @@ export const COMMANDS: Record<string, Command> = {
       if (args.codeLanguage) next = setCodeLanguage(next, source.id, args.codeLanguage, context.now);
       if (args.background) next = setNoteTone(next, args.id, 'background', args.background, context.now);
       if (args.textTone) next = setNoteTone(next, args.id, 'text', args.textTone, context.now);
+      return next;
+    },
+  }),
+
+  create_script: command({
+    about: 'Create an inert JavaScript or TypeScript script node. Default language is javascript. Source and input are saved, but this command never runs the script. Empty source and invalid JSON input can be stored; a later user Run is required to execute.',
+    fields: {
+      ref: REF,
+      x: X,
+      y: Y,
+      width: { type: 'number', about: `Width, at least ${SCRIPT_MIN_WIDTH}.`, min: 1, optional: true },
+      height: { type: 'number', about: `Height, at least ${SCRIPT_MIN_HEIGHT}.`, min: 1, optional: true },
+      title: { type: 'string', about: 'Optional name. Empty shows as Script.', max: 120, optional: true },
+      language: { type: 'string', about: 'javascript or typescript. Default: javascript.', options: ['javascript', 'typescript'], optional: true },
+      source: { type: 'string', about: 'Single-file snippet. At most 256 KiB. Not executed by this command.', optional: true },
+      inputText: { type: 'string', about: 'Raw JSON editor text. Default: null. Invalid JSON can be stored.', optional: true },
+      background: { type: 'string', about: 'Background tone.', options: BACKGROUND_TONES, optional: true },
+      textTone: { type: 'string', about: 'Text tone.', options: TEXT_TONES, optional: true },
+      group: { type: 'id', about: 'Group to place the script in. x and y are still world coordinates.', optional: true },
+    },
+    run(board, args, context) {
+      const problem = scriptFieldsProblem({
+        title: args.title ?? '',
+        language: args.language ?? 'javascript',
+        source: args.source,
+        inputText: args.inputText,
+      });
+      if (problem) return { error: problem };
+      const node = {
+        ...createScriptNode({ x: args.x, y: args.y }, context.now, {
+          title: args.title ?? '',
+          language: args.language === 'typescript' ? 'typescript' : 'javascript',
+          ...(args.source !== undefined ? { source: args.source } : {}),
+          ...(args.inputText !== undefined ? { inputText: args.inputText } : {}),
+        }),
+        x: args.x,
+        y: args.y,
+      };
+      node.width = Math.max(SCRIPT_MIN_WIDTH, args.width ?? node.width);
+      node.height = Math.max(SCRIPT_MIN_HEIGHT, args.height ?? node.height);
+      let next = addNodes(board, [node], context.now);
+      if (args.background || args.textTone) {
+        const toned = updateScript(next, node.id, {
+          ...(args.background ? { backgroundTone: args.background === 'default' ? 'default' : args.background } : {}),
+          ...(args.textTone ? { textTone: args.textTone === 'default' ? 'default' : args.textTone } : {}),
+        }, context.now);
+        if ('error' in toned) return toned;
+        next = toned;
+      }
+      context.name(args.ref, node.id);
+      if (!args.group) return next;
+      const placed = moveToGroup(next, [node.id], args.group, context.now);
+      return 'error' in placed ? placed : placed.board;
+    },
+  }),
+
+  edit_script: command({
+    about: 'Replace a script title, language, source or input. This never runs the script. Geometry and colors do not change the content date.',
+    fields: {
+      id: { type: 'id', about: 'Script node.' },
+      title: { type: 'string', about: 'Replaces the name.', max: 120, optional: true },
+      language: { type: 'string', about: 'javascript or typescript. Source and input stay as they are.', options: ['javascript', 'typescript'], optional: true },
+      source: { type: 'string', about: 'Replaces the whole snippet. Not executed.', optional: true },
+      inputText: { type: 'string', about: 'Replaces the raw JSON input. Invalid JSON can be stored.', optional: true },
+      background: { type: 'string', about: 'Background tone.', options: BACKGROUND_TONES, optional: true },
+      textTone: { type: 'string', about: 'Text tone.', options: TEXT_TONES, optional: true },
+    },
+    run(board, args, context) {
+      const node = findNode(board, args.id);
+      if (node?.kind !== 'script') return missing(args.id, 'a script');
+      const next = updateScript(board, args.id, {
+        ...(args.title !== undefined ? { title: args.title } : {}),
+        ...(args.language === 'javascript' || args.language === 'typescript' ? { language: args.language } : {}),
+        ...(args.source !== undefined ? { source: args.source } : {}),
+        ...(args.inputText !== undefined ? { inputText: args.inputText } : {}),
+        ...(args.background ? { backgroundTone: args.background === 'default' ? 'default' : args.background } : {}),
+        ...(args.textTone ? { textTone: args.textTone === 'default' ? 'default' : args.textTone } : {}),
+      }, context.now);
       return next;
     },
   }),

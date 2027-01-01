@@ -175,6 +175,11 @@ function NoteChrome({
                   <SquareStack size={16} strokeWidth={1.75} />
                 </button>
               ) : null}
+              {!data.protected && !data.mirror && data.presentation === 'code' && (data.codeLanguage === 'javascript' || data.codeLanguage === 'typescript') ? (
+                <button type="button" className="icon-button" aria-label="Create Script from Code Note" title="Create Script from Code Note" disabled={data.readOnly} onClick={() => actions.createScriptFromNote(id)}>
+                  <Code2 size={16} strokeWidth={1.75} />
+                </button>
+              ) : null}
               {data.mirror ? (
                 <button type="button" className="icon-button" aria-label="Jump to original" title="Jump to original" onClick={() => actions.jumpToSource(id)}>
                   <Link2 size={16} strokeWidth={1.75} />

@@ -1,5 +1,6 @@
 import { worldBounds } from './geometry';
 import { isProtectedTextNode } from './text-protection';
+import { scriptDisplayTitle } from './script';
 import type { BoardNode, Rect, SavedView, StepNode } from './types';
 
 /** What search can find in a step. Its result is not part of the board. */
@@ -12,7 +13,7 @@ const VIEW_LIMIT = 8;
 
 export type SearchHit = {
   id: string;
-  kind: 'text' | 'group' | 'file' | 'website' | 'voice' | 'suitcase' | 'step';
+  kind: 'text' | 'group' | 'file' | 'website' | 'voice' | 'suitcase' | 'step' | 'script';
   title: string;
   snippet: string;
   parentLabel: string | null;
@@ -22,7 +23,7 @@ export type SearchHit = {
 export type SearchResult = {
   /** A node's id, or for a saved view the id from `viewResultId`. */
   id: string;
-  kind: 'text' | 'group' | 'image' | 'file' | 'website' | 'voice' | 'suitcase' | 'step' | 'view';
+  kind: 'text' | 'group' | 'image' | 'file' | 'website' | 'voice' | 'suitcase' | 'step' | 'script' | 'view';
   title: string;
   snippet: string;
   parentLabel: string | null;
@@ -41,7 +42,7 @@ type RankedHit = SearchHit & { order: number };
 
 type IndexedNode = {
   id: string;
-  kind: 'text' | 'group' | 'file' | 'website' | 'voice' | 'suitcase' | 'step';
+  kind: 'text' | 'group' | 'file' | 'website' | 'voice' | 'suitcase' | 'step' | 'script';
   title: string;
   foldedTitle: string;
   body: string;
@@ -68,6 +69,12 @@ export function buildSearchIndex(nodes: readonly BoardNode[], readStep = unreadS
       const { title, body } = readStep(node);
       const parentLabel = node.parentId ? labels.get(node.parentId) ?? null : null;
       indexed.push({ id: node.id, kind: 'step', title, foldedTitle: fold(title), body, foldedBody: fold(body), parentLabel, order });
+      return;
+    }
+    if (node.kind === 'script') {
+      const title = scriptDisplayTitle(node.title);
+      const parentLabel = node.parentId ? labels.get(node.parentId) ?? null : null;
+      indexed.push({ id: node.id, kind: 'script', title, foldedTitle: fold(title), body: node.source, foldedBody: fold(node.source), parentLabel, order });
       return;
     }
     if (node.kind === 'suitcase') {
@@ -121,6 +128,7 @@ export function contentSignature(nodes: readonly BoardNode[], readStep = unreadS
     if (node.kind === 'drawing') return `d\t${node.id}`;
     if (node.kind === 'mirror') return `m\t${node.id}\t${node.sourceId}\t${node.lastEditedAt}`;
     if (node.kind === 'voice') return `v\t${node.id}\t${node.parentId ?? ''}\t${node.title}\t${node.lastEditedAt}`;
+    if (node.kind === 'script') return `c\t${node.id}\t${node.parentId ?? ''}\t${node.title}\t${node.source}\t${node.lastEditedAt}`;
     return `i\t${node.id}\t${node.parentId ?? ''}\t${node.lastEditedAt ?? ''}\t${node.source.type}`;
   }).join('\n');
 }

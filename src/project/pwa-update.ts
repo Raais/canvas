@@ -10,6 +10,9 @@ export type PwaUpdateInput = {
   pdfViewing?: boolean;
   playgroundOpen?: boolean;
   playgroundRunning?: boolean;
+  scriptEditorOpen?: boolean;
+  scriptEditorDirty?: boolean;
+  scriptRunning?: boolean;
   focusedField: boolean;
   readOnly: boolean;
   saveStatus: PwaSaveStatus;
@@ -33,6 +36,9 @@ export function decidePwaUpdate(input: PwaUpdateInput): PwaUpdateDecision {
   if (input.pdfViewing) return { action: 'block', reason: 'Close the PDF viewer before updating.' };
   if (input.playgroundRunning) return { action: 'block', reason: 'Stop the Script Playground run before updating.' };
   if (input.playgroundOpen) return { action: 'block', reason: 'Close Script Playground before updating.' };
+  if (input.scriptRunning) return { action: 'block', reason: 'Stop the running script before updating.' };
+  if (input.scriptEditorDirty) return { action: 'block', reason: 'Apply or discard the script edit before updating.' };
+  if (input.scriptEditorOpen) return { action: 'block', reason: 'Close the script editor before updating.' };
   if (input.saveStatus === 'error' || input.hasRecovery) {
     return { action: 'block', reason: 'A save still needs attention. Keep this board, or download a recovery ZIP, before updating.' };
   }

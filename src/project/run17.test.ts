@@ -82,5 +82,8 @@ describe('pwa update gate', () => {
     expect(decidePwaUpdate({ ...ready, expectationMatches: false }).action).toBe('block');
     expect(decidePwaUpdate({ ...ready, playgroundOpen: true }).action).toBe('block');
     expect(decidePwaUpdate({ ...ready, playgroundRunning: true }).action).toBe('block');
+    expect(decidePwaUpdate({ ...ready, scriptEditorOpen: true }).action).toBe('block');
+    expect(decidePwaUpdate({ ...ready, scriptEditorDirty: true }).action).toBe('block');
+    expect(decidePwaUpdate({ ...ready, scriptRunning: true }).action).toBe('block');
   });
 });

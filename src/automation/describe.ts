@@ -2,13 +2,14 @@ import { NO_RESULTS, type StepResults } from '../alchemy/run-steps';
 import { stepTitle } from '../alchemy/steps';
 import { findNode, isContentNode, worldBounds } from '../domain/geometry';
 import { noteTitle } from '../domain/search';
+import { scriptDisplayTitle } from '../domain/script';
 import type { Board, BoardEdge, BoardNode } from '../domain/types';
 
 export const DEFAULT_TEXT_LIMIT = 2000;
 
 export type NodeDescription = Record<string, unknown> & { id: string; kind: BoardNode['kind'] };
 
-export function describeNode(board: Board, node: BoardNode, textLimit: number, results: StepResults = NO_RESULTS): NodeDescription {
+export function describeNode(board: Board, node: BoardNode, textLimit: number, results: StepResults = NO_RESULTS, detail = false): NodeDescription {
   const base = {
     id: node.id,
     kind: node.kind,
@@ -54,6 +55,20 @@ export function describeNode(board: Board, node: BoardNode, textLimit: number, r
       return { ...base, title: node.title, durationMs: node.durationMs };
     case 'drawing':
       return { ...base, color: node.color, brush: node.brush };
+    case 'script': {
+      const source = node.source.slice(0, textLimit);
+      return {
+        ...base,
+        title: scriptDisplayTitle(node.title),
+        language: node.language,
+        source,
+        ...(node.source.length > textLimit ? { sourceLength: node.source.length } : {}),
+        inputLength: node.inputText.length,
+        ...(detail ? { inputText: node.inputText.slice(0, textLimit), ...(node.inputText.length > textLimit ? { inputTruncated: true } : {}) } : {}),
+        ...(node.backgroundTone ? { background: node.backgroundTone } : {}),
+        ...(node.textTone ? { textTone: node.textTone } : {}),
+      };
+    }
   }
 }
 
@@ -92,5 +107,7 @@ export function nodeTitle(board: Board, node: BoardNode): string {
       return 'Image';
     case 'drawing':
       return 'Drawing';
+    case 'script':
+      return scriptDisplayTitle(node.title);
   }
 }

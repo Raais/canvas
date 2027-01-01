@@ -47,12 +47,12 @@ function text(id: string, value: string, extra: Partial<TextNode> = {}): TextNod
 
 describe('mirror notes', () => {
   test('migrates schema 17 and rejects unsafe references', async () => {
-    expect(SCHEMA_VERSION).toBe(19);
+    expect(SCHEMA_VERSION).toBe(20);
     expect(ARCHIVE_VERSION).toBe(2);
     expect(GRAPH_CLIPBOARD_VERSION).toBe(1);
-    expect(parseBoard({ ...createEmptyBoard(now), schemaVersion: 17 })?.schemaVersion).toBe(19);
-    expect(parseBoard({ ...createEmptyBoard(now), schemaVersion: 2 })?.schemaVersion).toBe(19);
-    expect(parseBoard({ ...createEmptyBoard(now), schemaVersion: 20 })).toBeNull();
+    expect(parseBoard({ ...createEmptyBoard(now), schemaVersion: 17 })?.schemaVersion).toBe(20);
+    expect(parseBoard({ ...createEmptyBoard(now), schemaVersion: 2 })?.schemaVersion).toBe(20);
+    expect(parseBoard({ ...createEmptyBoard(now), schemaVersion: 21 })).toBeNull();
     const source = text('source', 'Roadmap');
     const mirror = {
       id: 'mirror',

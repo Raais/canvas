@@ -10,6 +10,7 @@ import { suitcaseCountProblem, SUITCASE_MIN_HEIGHT, SUITCASE_MIN_WIDTH, SUITCASE
 import { zipPathProblem } from './zip-paths';
 import { voiceDurationProblem, voiceTitleProblem } from './voice';
 import { countDrawings, parseDrawingNode } from './drawing';
+import { parseScriptNode } from './script';
 import {
   ASPECT_MIN_SIZE,
   FILE_MIN_HEIGHT,
@@ -35,6 +36,8 @@ import {
   IMAGE_MAX_WIDTH,
   IMAGE_MIN_EDGE,
   IMAGE_MIN_SIZE,
+  SCRIPT_MIN_HEIGHT,
+  SCRIPT_MIN_WIDTH,
   STEP_MIN_HEIGHT,
   STEP_MIN_WIDTH,
   STEP_OPTION_LIMIT,
@@ -352,6 +355,7 @@ export function setViewport(board: Board, viewport: Viewport, now?: string): Boa
 export function collapsedSize(nodes: readonly BoardNode[], node: BoardNode): { width: number; height: number } {
   if (node.kind === 'text' || node.kind === 'mirror') return { width: TEXT_MIN_WIDTH, height: TEXT_RESIZE_MIN_HEIGHT };
   if (node.kind === 'step') return { width: STEP_MIN_WIDTH, height: STEP_MIN_HEIGHT };
+  if (node.kind === 'script') return { width: SCRIPT_MIN_WIDTH, height: SCRIPT_MIN_HEIGHT };
   if (node.kind === 'file') return { width: FILE_MIN_WIDTH, height: FILE_MIN_HEIGHT };
   if (node.kind === 'voice') return { width: VOICE_MIN_WIDTH, height: VOICE_MIN_HEIGHT };
   if (node.kind === 'suitcase') return { width: SUITCASE_MIN_WIDTH, height: SUITCASE_MIN_HEIGHT };
@@ -487,7 +491,7 @@ export function setNoteTone(
   now?: string,
 ): Board {
   return mapNode(board, id, (node) => {
-    if (node.kind !== 'text' && node.kind !== 'mirror') return node;
+    if (node.kind !== 'text' && node.kind !== 'mirror' && node.kind !== 'script') return node;
     const next = { ...node };
     if (kind === 'background') {
       if (tone === 'default') delete next.backgroundTone;
@@ -706,6 +710,7 @@ export function parseBoard(value: unknown, mode: 'board' | 'fragment' = 'board')
   if (physicsEnabled === null || !viewport || !appearance || !backgroundPattern || ditherAtlas === null || topographicContours === null || !validGraph(nodes, edges) || mirrorGraphProblem(nodes, mode === 'fragment')) return null;
   if (backgroundPattern === 'dither-atlas' && !ditherAtlas) return null;
   if (backgroundPattern === 'topographic-contours' && !topographicContours) return null;
+  if (scriptStepInput(nodes)) return null;
 
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -832,6 +837,7 @@ function minWidth(node: BoardNode): number {
   if (node.kind === 'drawing') return node.width;
   if (node.kind === 'text' || node.kind === 'mirror') return TEXT_MIN_WIDTH;
   if (node.kind === 'step') return STEP_MIN_WIDTH;
+  if (node.kind === 'script') return SCRIPT_MIN_WIDTH;
   if (node.kind === 'file') return FILE_MIN_WIDTH;
   if (node.kind === 'voice') return VOICE_MIN_WIDTH;
   if (node.kind === 'suitcase') return SUITCASE_MIN_WIDTH;
@@ -845,6 +851,7 @@ function minHeight(node: BoardNode): number {
   if (node.kind === 'drawing') return node.height;
   if (node.kind === 'text' || node.kind === 'mirror') return TEXT_MIN_HEIGHT;
   if (node.kind === 'step') return STEP_MIN_HEIGHT;
+  if (node.kind === 'script') return SCRIPT_MIN_HEIGHT;
   if (node.kind === 'file') return FILE_MIN_HEIGHT;
   if (node.kind === 'voice') return VOICE_MIN_HEIGHT;
   if (node.kind === 'suitcase') return SUITCASE_MIN_HEIGHT;
@@ -1003,6 +1010,10 @@ function parseNode(value: unknown, schemaVersion: number): BoardNode | null {
       functionId: value.functionId,
       ...(value.option ? { option: value.option } : {}),
     };
+  }
+  if (value.kind === 'script') {
+    if (!schemaAtLeast(schemaVersion, 20)) return null;
+    return parseScriptNode(value, parentId || undefined, schemaVersion);
   }
   if (value.kind === 'file') {
     if (typeof value.assetId !== 'string' || !isNonEmptyString(value.assetId) || value.assetId.length > 80) return null;
@@ -1215,6 +1226,11 @@ function mirrorGraphProblem(nodes: readonly BoardNode[], fragment: boolean): boo
     counts.set(source.id, count);
   }
   return false;
+}
+
+function scriptStepInput(nodes: readonly BoardNode[]): boolean {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  return nodes.some((node) => node.kind === 'step' && node.inputId !== undefined && byId.get(node.inputId)?.kind === 'script');
 }
 
 function validGraph(nodes: readonly BoardNode[], edges: readonly BoardEdge[]): boolean {

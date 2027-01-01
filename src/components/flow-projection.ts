@@ -20,11 +20,14 @@ import type { GroupFlowNode } from './GroupNode';
 import type { ImageFlowNode } from './ImageNoteNode';
 import type { TextFlowNode } from './TextNoteNode';
 import type { StepFlowNode } from './StepNode';
+import type { ScriptFlowNode } from './ScriptNode';
+import type { ScriptCardView } from '../script-runtime/execution';
+import { scriptDisplayTitle } from '../domain/script';
 import type { SuitcaseFlowNode } from './SuitcaseNode';
 import type { VoiceFlowNode } from './VoiceNoteNode';
 import type { WebsiteFlowNode } from './WebsiteNode';
 
-export type CanvasFlowNode = TextFlowNode | ImageFlowNode | FileFlowNode | WebsiteFlowNode | DrawingFlowNode | VoiceFlowNode | SuitcaseFlowNode | StepFlowNode | GroupFlowNode;
+export type CanvasFlowNode = TextFlowNode | ImageFlowNode | FileFlowNode | WebsiteFlowNode | DrawingFlowNode | VoiceFlowNode | SuitcaseFlowNode | StepFlowNode | ScriptFlowNode | GroupFlowNode;
 
 export type NodeProjectionInput = {
   selected: ReadonlySet<string>;
@@ -34,6 +37,7 @@ export type NodeProjectionInput = {
   registry: { get(id: string): string | null } | null;
   library: ReadonlyMap<string, AssetRecord>;
   results?: StepResults;
+  scripts?: { get(id: string): ScriptCardView | undefined };
 };
 
 type Extent = { right: number; bottom: number };
@@ -49,6 +53,7 @@ type NodeCacheEntry = {
   asset: string;
   extent: string;
   result: StepResult | undefined;
+  script: string;
   projected: CanvasFlowNode;
 };
 
@@ -76,13 +81,15 @@ export function createNodeProjection() {
         seen.add(node.id);
         const selected = input.selected.has(node.id);
         const editing = input.editingId === node.id;
-        const readOnly = node.kind === 'text' || node.kind === 'mirror' || node.kind === 'website' || node.kind === 'voice' || node.kind === 'step' ? input.readOnly : false;
+        const readOnly = node.kind === 'text' || node.kind === 'mirror' || node.kind === 'website' || node.kind === 'voice' || node.kind === 'step' || node.kind === 'script' ? input.readOnly : false;
         const source = node.kind === 'mirror' ? byId.get(node.sourceId) ?? null : null;
         const links = node.kind === 'text' ? mirrorCounts.get(node.id) ?? 0 : node.kind === 'mirror' ? mirrorCounts.get(node.sourceId) ?? 0 : 0;
         const session = sessionStamp(node, input.unlocked);
         const asset = assetStamp(node, input.registry, input.library);
         const extent = node.kind === 'group' ? (extents.get(node.id) ?? '') : '';
         const result = node.kind === 'step' ? input.results?.get(node.id) : undefined;
+        const scriptView = node.kind === 'script' ? input.scripts?.get(node.id) : undefined;
+        const script = scriptView ? `${scriptView.status}:${scriptView.preview}:${scriptView.generation}` : '';
         const previous = cache.get(node.id);
         if (
           previous &&
@@ -95,7 +102,8 @@ export function createNodeProjection() {
           previous.session === session &&
           previous.asset === asset &&
           previous.extent === extent &&
-          previous.result === result
+          previous.result === result &&
+          previous.script === script
         ) {
           projected.push(previous.projected);
           continue;
@@ -112,6 +120,7 @@ export function createNodeProjection() {
           asset,
           extent,
           result,
+          script,
           projected: next,
         });
         projected.push(next);
@@ -402,6 +411,22 @@ function toFlowNode(
         result: input.results?.get(node.id),
         shrunk: isShrunk(node),
         readOnly: input.readOnly,
+      },
+    };
+  }
+  if (node.kind === 'script') {
+    return {
+      ...base,
+      type: 'script',
+      data: {
+        title: scriptDisplayTitle(node.title),
+        language: node.language,
+        source: node.source,
+        backgroundTone: node.backgroundTone,
+        textTone: node.textTone,
+        lastEditedAt: node.lastEditedAt,
+        readOnly: input.readOnly,
+        view: input.scripts?.get(node.id) ?? { status: 'idle', preview: '', owner: null, generation: 0 },
       },
     };
   }

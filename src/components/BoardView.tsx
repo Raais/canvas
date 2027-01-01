@@ -61,7 +61,7 @@ import { dragBodyUpdates, FLOW_MULTI_SELECTION_KEYS, FLOW_SELECTION_KEY, nextShi
 import { alchemyKey, collapseSelectionKey, copyContentsKey, eraserToolKey, penToolKey, plainShortcutBlocked, searchShortcut, zoomOutKey, zoomStepKey, zoomSelectionKey } from '../editor/shortcuts';
 import { decideEscape } from '../editor/xray-escape';
 import { createZoomStyle } from '../editor/zoom-style';
-import { addResultNote, dressNote, findIngredient, replaceNoteText, type Ingredient } from '../alchemy/note';
+import { addResultNote, dressNote, findIngredient, placeBeside, replaceNoteText, type Ingredient } from '../alchemy/note';
 import { createStepRunner, NO_RESULTS, shownResult, type StepResults, type StepRunner } from '../alchemy/run-steps';
 import { addStep, connectStep, disconnectStep, freezeStep, inputLines, inputProblem, setStepFunction, stepOfLine, stepReader, takesInput, toggleStep } from '../alchemy/steps';
 import { findFunction } from '../alchemy/functions';
@@ -166,6 +166,7 @@ import { ShortcutsOverlay } from './ShortcutsOverlay';
 
 const PdfViewer = lazy(() => import('./PdfViewer').then((module) => ({ default: module.PdfViewer })));
 const ScriptPlayground = lazy(() => import('./ScriptPlayground').then((module) => ({ default: module.ScriptPlayground })));
+const ScriptNodeEditor = lazy(() => import('./ScriptNodeEditor').then((module) => ({ default: module.ScriptNodeEditor })));
 const DitherAtlasLayer = lazy(() => import('../backgrounds/DitherAtlasLayer'));
 const TopographicContoursLayer = lazy(() => import('../backgrounds/TopographicContoursLayer'));
 import { Toolbar, type CanvasTool } from './Toolbar';
@@ -175,6 +176,10 @@ import { countDrawings, excessDrawings, penScreenPx, selectedDrawingCount } from
 import type { OrganicBrush } from '../domain/organic-ink';
 import { FileNode } from './FileNode';
 import { StepNode } from './StepNode';
+import { ScriptNode } from './ScriptNode';
+import { createScriptNode, createScriptFromCodeNote, sameExecutable, scriptRunProblem, updateScript } from '../domain/script';
+import { materializeResult } from '../domain/script-result';
+import type { ScriptExecutionManager } from '../script-runtime/execution';
 import { SuitcaseNode } from './SuitcaseNode';
 import { isPdfAttachment, PDF_MISSING_MESSAGE } from '../domain/pdf-preview';
 import { SuitcaseExplorer } from './SuitcaseExplorer';
@@ -205,6 +210,7 @@ const ZOOM_STEP_TIME = 150;
 
 const nodeTypes = {
   step: StepNode,
+  script: ScriptNode,
   text: TextNoteNode,
   image: ImageNoteNode,
   file: FileNode,
@@ -264,6 +270,30 @@ function BoardSurface({ session }: { session: SessionProps }) {
   const playgroundFlushRef = useRef<(() => boolean) | null>(null);
   const playgroundReturn = useRef<HTMLElement | null>(null);
   playgroundOpenRef.current = playgroundOpen;
+  const [scriptEditorId, setScriptEditorId] = useState<string | null>(null);
+  const scriptEditorIdRef = useRef<string | null>(null);
+  const scriptEditorDirtyRef = useRef(false);
+  const scriptRunningRef = useRef(false);
+  const scriptFlushRef = useRef<(() => boolean) | null>(null);
+  const scriptManager = useRef<ScriptExecutionManager | null>(null);
+  const scriptManagerLoad = useRef<Promise<ScriptExecutionManager> | null>(null);
+  const [scriptStamp, setScriptStamp] = useState(0);
+  const ensureScriptManager = useCallback(() => {
+    if (scriptManager.current) return Promise.resolve(scriptManager.current);
+    if (!scriptManagerLoad.current) {
+      scriptManagerLoad.current = import('../script-runtime/execution').then(({ createScriptExecutionManager }) => {
+        const manager = createScriptExecutionManager();
+        scriptManager.current = manager;
+        manager.bindBoard(boardRef.current.id);
+        manager.setWriter(!blockedRef.current);
+        manager.subscribe(() => setScriptStamp((value) => value + 1));
+        setScriptStamp((value) => value + 1);
+        return manager;
+      });
+    }
+    return scriptManagerLoad.current;
+  }, []);
+  scriptEditorIdRef.current = scriptEditorId;
   const [usage, setUsage] = useState<LogicalUsage | null>(null);
   const [estimate, setEstimate] = useState<{ usage?: number; quota?: number } | null>(null);
   const [persisted, setPersisted] = useState<boolean | null>(null);
@@ -330,7 +360,30 @@ function BoardSurface({ session }: { session: SessionProps }) {
     setSuitcaseId(null);
     suitcaseClient.current.cancel();
     stopVoice();
+    scriptManager.current?.bindBoard(board.id);
+    setScriptEditorId(null);
   }, [board.id]);
+
+  useEffect(() => {
+    scriptManager.current?.setWriter(!readOnly);
+  }, [readOnly]);
+
+  useEffect(() => {
+    const ids = new Set(board.nodes.filter((node) => node.kind === 'script').map((node) => node.id));
+    if (ids.size === 0 && !scriptManager.current) return;
+    void ensureScriptManager().then((manager) => {
+      manager.retainNodes(ids);
+      for (const node of board.nodes) {
+        if (node.kind === 'script') manager.noteExecutableChange(node.id, { language: node.language, source: node.source, inputText: node.inputText });
+      }
+    });
+  }, [board.nodes, ensureScriptManager]);
+
+  useEffect(() => () => {
+    scriptManager.current?.dispose();
+    scriptManager.current = null;
+    scriptManagerLoad.current = null;
+  }, []);
   const [confirming, setConfirming] = useState<
     | null
     | { kind: 'blank' | 'clear' | 'exported-clear' }
@@ -385,7 +438,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
   confirmingRef.current = confirming !== null;
   const writerRef = useRef(false);
   const overlayRef = useRef(false);
-  overlayRef.current = projectOpen || shortcutsOpen || playgroundOpen || confirming !== null || searchOpen || viewsOpen || passwordPrompt !== null || voiceOpen || suitcaseId !== null || pdfNodeId !== null || alchemyId !== null;
+  overlayRef.current = projectOpen || shortcutsOpen || playgroundOpen || scriptEditorId !== null || confirming !== null || searchOpen || viewsOpen || passwordPrompt !== null || voiceOpen || suitcaseId !== null || pdfNodeId !== null || alchemyId !== null;
   const foreignRef = useRef(false);
   const exportHold = useRef<{ board: Board; assets: AssetRecord[]; unsaved: boolean; key: string } | null>(null);
   const pasteRepeat = useRef({ key: '', count: 0 });
@@ -536,6 +589,9 @@ function BoardSurface({ session }: { session: SessionProps }) {
         pdfViewing: pdfOpenRef.current,
         playgroundOpen: playgroundOpenRef.current,
         playgroundRunning: playgroundRunningRef.current,
+        scriptEditorOpen: scriptEditorIdRef.current !== null,
+        scriptEditorDirty: scriptEditorDirtyRef.current,
+        scriptRunning: scriptRunningRef.current || scriptManager.current?.busy() != null,
         focusedField,
         readOnly: blockedRef.current,
         saveStatus: statusRef.current,
@@ -546,6 +602,9 @@ function BoardSurface({ session }: { session: SessionProps }) {
     };
     if (playgroundOpenRef.current && playgroundFlushRef.current && playgroundFlushRef.current() === false) {
       return { ok: false as const, message: 'The Script Playground draft could not be saved. Copy the source before updating.' };
+    }
+    if (scriptEditorIdRef.current && scriptEditorDirtyRef.current) {
+      return { ok: false as const, message: 'Apply or discard the script edit before updating.' };
     }
     let decision = input();
     if (decision.action === 'flush' && !blockedRef.current) {
@@ -1231,6 +1290,10 @@ function BoardSurface({ session }: { session: SessionProps }) {
     if (!id) return false;
     const node = boardRef.current.nodes.find((entry) => entry.id === id);
     if (node?.kind === 'step') return changeStep(id);
+    if (node?.kind === 'script') {
+      setScriptEditorId(id);
+      return true;
+    }
     if (!node || node.kind !== 'text') return false;
     if (isProtectedTextNode(node) && !unlockedRef.current.has(node.id)) {
       setPasswordError('');
@@ -2022,6 +2085,43 @@ function BoardSurface({ session }: { session: SessionProps }) {
       disconnectStep(id) {
         editStep((board) => disconnectStep(board, id));
       },
+      openScript(id) {
+        if (playgroundOpenRef.current) {
+          setNotice({ text: 'Close Script Playground before opening a script node.', source: 'ingest', ephemeral: true });
+          return;
+        }
+        void ensureScriptManager().then(() => setScriptEditorId(id));
+      },
+      runScript(id) {
+        if (blockedRef.current) {
+          setNotice({ text: 'This tab is read-only and cannot run scripts.', source: 'ingest', ephemeral: true });
+          return;
+        }
+        const node = boardRef.current.nodes.find((entry) => entry.id === id);
+        if (!node || node.kind !== 'script') return;
+        const problem = scriptRunProblem(node);
+        if (problem) {
+          setNotice({ text: problem, source: 'ingest', ephemeral: true });
+          return;
+        }
+        void ensureScriptManager().then((manager) => manager.runNode(node)).then((outcome) => {
+          if ('busy' in outcome || 'error' in outcome) setNotice({ text: 'message' in outcome ? outcome.message : outcome.error, source: 'ingest', ephemeral: true });
+        });
+      },
+      stopScript(id) {
+        scriptManager.current?.stop(id);
+      },
+      createScriptFromNote(id) {
+        if (blockedRef.current) return;
+        const before = boardRef.current;
+        const created = createScriptFromCodeNote(before, id);
+        if ('error' in created) {
+          setNotice({ text: created.error, source: 'ingest', ephemeral: true });
+          return;
+        }
+        publish(created.board, before, 'save');
+        replaceSelection([created.id]);
+      },
       claimEdgeEditor(id) {
         const opened = nextOwnedSession(edgeSerial.current, id);
         edgeSerial.current = opened.token;
@@ -2301,8 +2401,14 @@ function BoardSurface({ session }: { session: SessionProps }) {
       registry: registryRef.current,
       library: libraryRef.current,
       results: stepResults,
+      scripts: {
+        get(id) {
+          const node = board.nodes.find((entry) => entry.id === id);
+          return node?.kind === 'script' ? (scriptManager.current?.card(node) ?? { status: 'idle', preview: '', owner: null, generation: 0 }) : undefined;
+        },
+      },
     });
-  }, [board.nodes, editingId, selectedIds, urlEpoch, unlockEpoch, readOnly, stepResults]);
+  }, [board.nodes, editingId, selectedIds, urlEpoch, unlockEpoch, readOnly, stepResults, scriptStamp]);
 
   const projectedEdges = useMemo<Edge[]>(() => {
     return edgeProjection.current.project(board.edges, new Set(selectedEdgeIds));
@@ -2464,6 +2570,14 @@ function BoardSurface({ session }: { session: SessionProps }) {
     beginTextSession(node.id);
   }
 
+  function createScript(origin: Point) {
+    if (blockedRef.current) return;
+    const before = boardRef.current;
+    const node = createScriptNode(origin);
+    publish(addNodes(before, [node]), before, 'save');
+    replaceSelection([node.id]);
+  }
+
   function finishFrame(point: Point) {
     const start = frameRef.current;
     frameRef.current = null;
@@ -2491,6 +2605,11 @@ function BoardSurface({ session }: { session: SessionProps }) {
       if (playgroundOpenRef.current && playgroundFlushRef.current && playgroundFlushRef.current() === false) {
         text = `${text} The Playground draft could not be saved. Copy the source before reloading.`;
       }
+      scriptManager.current?.setWriter(false);
+      scriptManager.current?.stop();
+      if (scriptEditorIdRef.current) {
+        text = `${text} The script draft is still open. Copy the source and input before reloading.`;
+      }
       foreignRef.current = true;
       blockedRef.current = true;
       writerRef.current = false;
@@ -2507,6 +2626,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
       }
       writerRef.current = true;
       blockedRef.current = false;
+      scriptManager.current?.setWriter(true);
       setReadOnly(false);
     });
     const channel = openBoardChannel(
@@ -2919,6 +3039,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
             queue.schedule(500);
           }}
           onNewNote={() => createNote(viewportCenter())}
+          onNewScript={() => createScript(viewportCenter())}
           onTool={(next) => {
             frameRef.current = null;
             setDraft(null);
@@ -3032,10 +3153,14 @@ function BoardSurface({ session }: { session: SessionProps }) {
                 queue.schedule(300);
               }}
               onPlayground={() => {
+                if (scriptEditorIdRef.current) {
+                  setNotice({ text: 'Close the script editor before opening Script Playground.', source: 'ingest', ephemeral: true });
+                  return;
+                }
                 const active = document.activeElement;
                 playgroundReturn.current = active instanceof HTMLElement ? active : null;
                 setProjectOpen(false);
-                setPlaygroundOpen(true);
+                void ensureScriptManager().then(() => setPlaygroundOpen(true));
               }}
               onShortcuts={() => {
                 setProjectOpen(false);
@@ -3288,10 +3413,12 @@ function BoardSurface({ session }: { session: SessionProps }) {
           <XrayStatusChip query={searchQuery} count={xrayScene.matchCount} onEdit={() => setSearchOpen(true)} onExit={() => setXrayEnabled(false)} />
         ) : null}
         {shortcutsOpen ? <ShortcutsOverlay onClose={() => setShortcutsOpen(false)} /> : null}
-        {playgroundOpen ? (
+        {playgroundOpen && scriptManager.current ? (
           <Suspense fallback={<div className="script-layer"><div className="script-playground" role="dialog" aria-label="Opening Script Playground"><p className="script-help">Opening Script Playground…</p></div></div>}>
             <ScriptPlayground
               readOnly={readOnly}
+              runner={scriptManager.current.runner}
+              runJob={(job) => scriptManager.current!.runPlayground(job)}
               registerFlush={(flush) => { playgroundFlushRef.current = flush; }}
               onRunningChange={(running) => { playgroundRunningRef.current = running; }}
               onClose={() => {
@@ -3303,6 +3430,73 @@ function BoardSurface({ session }: { session: SessionProps }) {
               }}
             />
           </Suspense>
+        ) : playgroundOpen ? (
+          <div className="script-layer"><div className="script-playground" role="dialog" aria-label="Opening Script Playground"><p className="script-help">Opening Script Playground…</p></div></div>
+        ) : null}
+        {scriptEditorId && scriptManager.current ? (
+          <Suspense fallback={<div className="script-layer"><div className="script-playground" role="dialog" aria-label="Opening script editor"><p className="script-help">Opening script editor…</p></div></div>}>
+            {(() => {
+              const node = board.nodes.find((entry) => entry.id === scriptEditorId);
+              const manager = scriptManager.current;
+              if (!node || node.kind !== 'script' || !manager) return null;
+              return (
+                <ScriptNodeEditor
+                  node={node}
+                  readOnly={readOnly}
+                  runner={manager.runner}
+                  result={manager.currentResult(node)}
+                  registerFlush={(flush) => { scriptFlushRef.current = flush; }}
+                  onDirtyChange={(dirty) => { scriptEditorDirtyRef.current = dirty; }}
+                  onRunningChange={(running) => { scriptRunningRef.current = running; }}
+                  onApply={(draft) => {
+                    if (blockedRef.current) return { ok: false, message: 'This tab is read-only and cannot save the script.' };
+                    const current = boardRef.current.nodes.find((entry) => entry.id === node.id);
+                    if (!current || current.kind !== 'script') return { ok: false, message: 'This script is no longer on the board.' };
+                    if (current.title !== node.title || !sameExecutable(current, node)) return { ok: false, message: 'This script changed on the board. Reload or copy the draft.' };
+                    const before = boardRef.current;
+                    const next = updateScript(before, node.id, draft);
+                    if ('error' in next) return { ok: false, message: next.error };
+                    if (next !== before) publish(next, before, 'save');
+                    if (!sameExecutable(current, draft)) manager.noteExecutableChange(node.id, draft);
+                    return { ok: true };
+                  }}
+                  onRun={async (draft) => {
+                    const current = boardRef.current.nodes.find((entry) => entry.id === node.id);
+                    if (!current || current.kind !== 'script') return { error: 'This script is no longer on the board.' };
+                    const outcome = await manager.runNode({ ...current, ...draft });
+                    if ('busy' in outcome) return { error: outcome.message };
+                    if ('error' in outcome) return outcome;
+                    return outcome;
+                  }}
+                  onStop={() => manager.stop(node.id)}
+                  onMaterialize={() => {
+                    if (blockedRef.current) return;
+                    const current = boardRef.current.nodes.find((entry) => entry.id === node.id);
+                    if (!current || current.kind !== 'script') return;
+                    const made = materializeResult(manager.currentResult(current));
+                    if ('error' in made) {
+                      setNotice({ text: made.error, source: 'ingest', ephemeral: true });
+                      return;
+                    }
+                    const before = boardRef.current;
+                    const place = placeBeside(before, current.id, { width: 240, height: 140 });
+                    const note = createTextNode(place, made.text, undefined, { presentation: made.presentation, codeLanguage: made.codeLanguage, language: made.language });
+                    const placed = { ...note, x: Math.round(place.x - 120), y: Math.round(place.y - 70) };
+                    publish(addNodes(before, [placed]), before, 'save');
+                    replaceSelection([placed.id]);
+                  }}
+                  onClose={() => {
+                    manager.stop(node.id);
+                    scriptEditorDirtyRef.current = false;
+                    scriptRunningRef.current = false;
+                    setScriptEditorId(null);
+                  }}
+                />
+              );
+            })()}
+          </Suspense>
+        ) : scriptEditorId ? (
+          <div className="script-layer"><div className="script-playground" role="dialog" aria-label="Opening script editor"><p className="script-help">Opening script editor…</p></div></div>
         ) : null}
         {viewsOpen && !chromeHidden ? (
           <SavedViewsPanel

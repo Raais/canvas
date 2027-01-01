@@ -165,6 +165,19 @@ function dateHits(nodes: readonly BoardNode[], start: number, end: number, now: 
       });
       continue;
     }
+    if (node.kind === 'script') {
+      hits.push({
+        id: node.id,
+        kind: 'script',
+        title: node.title.trim() || 'Script',
+        snippet: formatted.label,
+        parentLabel,
+        score: time,
+        section: 'date',
+        time,
+      });
+      continue;
+    }
     if (node.kind === 'image') {
       hits.push({
         id: node.id,

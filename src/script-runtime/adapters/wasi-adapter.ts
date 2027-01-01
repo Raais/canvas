@@ -1,5 +1,6 @@
 import { QuickJS, type JSValueHandle } from 'quickjs-wasi';
-import { ENGINE_LABEL, LIMITS } from '../limits';
+import { ENGINE_LABEL } from '../engine-label';
+import { LIMITS } from '../limits';
 import type { ConsoleEntry, EncodedValue, ResultKind } from '../protocol';
 import { GUEST_BOOTSTRAP, GUEST_INSTALL_INPUT } from '../guest-runtime';
 import { clipToLimits, utf8Bytes } from '../utf8';

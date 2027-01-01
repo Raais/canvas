@@ -1,4 +1,4 @@
-import { ENGINE_LABEL } from './limits';
+import { ENGINE_LABEL } from './engine-label';
 import { RuntimeController, type ControllerState, type WorkerLike } from './controller';
 import type { Language, RunResult } from './protocol';
 import { createCompilerWorker, createRuntimeWorker } from './worker-factory';
@@ -20,6 +20,7 @@ export interface ScriptRunner {
   dispose(): void;
   diagnose(source: string, language: ScriptLanguage): void;
   subscribe(listener: (state: ControllerState) => void): () => void;
+  completionStats(): { count: number; bytes: number };
   readonly state: ControllerState;
 }
 
@@ -62,6 +63,9 @@ export function createScriptRunner(options: ScriptRunnerOptions = {}): ScriptRun
     subscribe(listener) {
       return controller.subscribe(listener);
     },
+    completionStats() {
+      return controller.completionStats();
+    },
     diagnose(source, language) {
       controller.diagnose(source, language);
     },
@@ -86,7 +90,7 @@ export function createScriptRunner(options: ScriptRunnerOptions = {}): ScriptRun
         };
         const consider = (state: ControllerState) => {
           if (!identity) return;
-          const owned = controller.resultFor(identity.jobId, identity.generation);
+          const owned = controller.claimResult(identity.jobId, identity.generation);
           if (owned) {
             settle(owned);
             return;

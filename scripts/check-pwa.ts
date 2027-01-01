@@ -117,6 +117,12 @@ if (runtimeWorker) {
 const playgroundChunk = assets.find((name) => name.includes('ScriptPlayground') && name.endsWith('.js'));
 expect(Boolean(playgroundChunk), 'playground chunk emitted');
 if (playgroundChunk) expect(worker.includes(playgroundChunk.slice(playgroundChunk.lastIndexOf('/') + 1)), 'playground chunk precached');
+const workbenchChunk = assets.find((name) => name.includes('ScriptWorkbench') && name.endsWith('.js'));
+expect(Boolean(workbenchChunk), 'shared script editor chunk emitted');
+if (workbenchChunk) expect(worker.includes(workbenchChunk.slice(workbenchChunk.lastIndexOf('/') + 1)), 'shared script editor chunk precached');
+const scriptEditorChunk = assets.find((name) => name.includes('ScriptNodeEditor') && name.endsWith('.js'));
+expect(Boolean(scriptEditorChunk), 'script node editor chunk emitted');
+if (scriptEditorChunk) expect(worker.includes(scriptEditorChunk.slice(scriptEditorChunk.lastIndexOf('/') + 1)), 'script node editor chunk precached');
 
 for (const name of assets) {
   const size = (await stat(name)).size;

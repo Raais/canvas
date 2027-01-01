@@ -15,6 +15,7 @@ import {
   Redo2,
   Save,
   StickyNote,
+  Code2,
   Sun,
   TriangleAlert,
   Undo2,
@@ -63,6 +64,7 @@ type ToolbarProps = {
   canRedo: boolean;
   onTitle: (title: string) => void;
   onNewNote: () => void;
+  onNewScript: () => void;
   onAddImages: (files: FileList) => void;
   onAddFiles: (files: FileList) => void;
   onAddWebsite: () => void;
@@ -97,6 +99,7 @@ export function Toolbar({
   canRedo,
   onTitle,
   onNewNote,
+  onNewScript,
   onAddImages,
   onAddFiles,
   onAddWebsite,
@@ -152,6 +155,9 @@ export function Toolbar({
             <>
               <button type="button" className="icon-button" aria-label="New note" title="New note" onClick={onNewNote}>
                 <StickyNote size={17} strokeWidth={1.75} />
+              </button>
+              <button type="button" className="icon-button" aria-label="New script" title="New script" disabled={readOnly} onClick={onNewScript}>
+                <Code2 size={17} strokeWidth={1.75} />
               </button>
               <button type="button" className="icon-button" aria-label="Add image" title="Add image" onClick={() => fileRef.current?.click()}>
                 <ImageIcon size={17} strokeWidth={1.75} />

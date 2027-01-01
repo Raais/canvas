@@ -63,7 +63,7 @@ const later = '2026-11-16T05:00:00.000Z';
 
 describe('pdf preview', () => {
   test('recognizes pdf attachments and rejects other files', () => {
-    expect(SCHEMA_VERSION).toBe(19);
+    expect(SCHEMA_VERSION).toBe(20);
     expect(ARCHIVE_VERSION).toBe(2);
     expect(GRAPH_CLIPBOARD_VERSION).toBe(1);
     expect(DATABASE_VERSION).toBe(1);
@@ -148,7 +148,7 @@ describe('pdf preview', () => {
     const file = createFileNode({ center: { x: 100, y: 80 }, assetId: 'pdf-1', filename: 'paper.pdf', now });
     const board = addNodes(createEmptyBoard(now), [file], now);
     expect(board.revision).toBe(addNodes(createEmptyBoard(now), [file], now).revision);
-    expect(board.schemaVersion).toBe(19);
+    expect(board.schemaVersion).toBe(20);
     const index = buildSearchIndex(board.nodes);
     expect(searchNodes(index, 'SECRET-PDF-TEXT')).toEqual([]);
     expect(index.find((entry) => entry.id === file.id)?.body).toBe('');

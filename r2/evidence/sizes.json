@@ -1,0 +1,50 @@
+{
+  "main": {
+    "file": "index-C1nXhYi5.js",
+    "bytes": 1048632
+  },
+  "playground": {
+    "file": "ScriptPlayground-D3773xoQ.js",
+    "bytes": 6713
+  },
+  "workbench": {
+    "file": "ScriptWorkbench-esIY5kXs.js",
+    "bytes": 446332
+  },
+  "scriptNodeEditor": {
+    "file": "ScriptNodeEditor-CBugOC78.js",
+    "bytes": 4160
+  },
+  "execution": {
+    "file": "execution-BRBIfUoo.js",
+    "bytes": 4457
+  },
+  "runner": {
+    "file": "runner-D5sH5ux7.js",
+    "bytes": 12101
+  },
+  "compilerWorker": {
+    "file": "compiler.worker-BW7yCtAO.js",
+    "bytes": 3989449
+  },
+  "runtimeWorker": {
+    "file": "runtime.worker-DIix1-K1.js",
+    "bytes": 76788
+  },
+  "wasm": {
+    "file": "quickjs-capped-Chi70zLZ.wasm",
+    "bytes": 810830
+  },
+  "precacheUniqueFiles": 221,
+  "precacheUniqueBytes": 11802586,
+  "workboxReported": "229 entries (11525.96 KiB)",
+  "r1Baseline": {
+    "mainBytes": 1021948,
+    "playgroundChunkBytes": 472393,
+    "compilerWorkerBytes": 3989449,
+    "runtimeWorkerBytes": 76787,
+    "wasmBytes": 810830,
+    "precacheUniqueFiles": 216,
+    "precacheUniqueBytes": 11773410
+  }
+}

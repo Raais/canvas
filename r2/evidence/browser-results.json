@@ -1,0 +1,154 @@
+{
+  "browser": "159.0.8154.113",
+  "url": "http://127.0.0.1:4180/canvas/",
+  "chromePath": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "results": [
+    {
+      "id": "create-script",
+      "status": "PASS",
+      "detail": "JavaScript | Idle"
+    },
+    {
+      "id": "idle-no-workers",
+      "status": "PASS",
+      "detail": "workers 0"
+    },
+    {
+      "id": "js-normalize",
+      "status": "PASS",
+      "detail": "Completed in 15 ms | ▾ Array(2) 0 \"hello\" 1 \"world\" | log Items 3"
+    },
+    {
+      "id": "ts-filter",
+      "status": "PASS",
+      "detail": "Completed in 12 ms | ▾ Array(1) 0 \"db\""
+    },
+    {
+      "id": "ts-type-error",
+      "status": "PASS",
+      "detail": "Type 'string' is not assignable to type 'number'. | error line 1:7 Type 'string' is not assignable to type 'number'."
+    },
+    {
+      "id": "invalid-input-saved",
+      "status": "PASS",
+      "detail": "{nope | disabled true | Blank input is null. The parsed value is available as the global input. input must be empty or valid JSON"
+    },
+    {
+      "id": "language-switch",
+      "status": "PASS",
+      "detail": "interface Service { name: string; healthy: boolean }\nconst services = input as S"
+    },
+    {
+      "id": "dirty-run",
+      "status": "PASS",
+      "detail": "Completed in 13 ms | false"
+    },
+    {
+      "id": "false-result",
+      "status": "PASS",
+      "detail": "false"
+    },
+    {
+      "id": "stop-loop",
+      "status": "PASS",
+      "detail": "Completed in 7 ms | 2 | stop 213 ms",
+      "ms": 213
+    },
+    {
+      "id": "one-slot",
+      "status": "PASS",
+      "detail": "stops 1 | canvas\n\nSaved\nProject\nGroup\n\nAnother script is running. Stop it first.\n\nDismiss\nFilter services\nJavaScript\nwhile (true) {}\n\ncompiling · Compiling…\n\njust now | 0"
+    },
+    {
+      "id": "search-source",
+      "status": "PASS",
+      "detail": "Filter services\ndecodeURIComponent"
+    },
+    {
+      "id": "search-skips-input",
+      "status": "PASS",
+      "detail": "No matches."
+    },
+    {
+      "id": "reload-idle",
+      "status": "PASS",
+      "detail": "Idle"
+    },
+    {
+      "id": "materialize-empty",
+      "status": "PASS",
+      "detail": "Completed in 12 ms | notes 1"
+    },
+    {
+      "id": "code-note-convert",
+      "status": "PASS",
+      "detail": "scripts 3 | originals 1 | note input + 3\nJS\njust now | 01/01"
+    },
+    {
+      "id": "compact-run",
+      "status": "PASS",
+      "detail": "success · null"
+    },
+    {
+      "id": "edit-clears-result",
+      "status": "PASS",
+      "detail": "disabled true | Run the script to see a result."
+    },
+    {
+      "id": "playground-still-works",
+      "status": "PASS",
+      "detail": "Completed in 11 ms | 42"
+    },
+    {
+      "id": "no-remote-network",
+      "status": "PASS",
+      "detail": "local only"
+    },
+    {
+      "id": "offline-cache-inventory",
+      "status": "PASS",
+      "detail": "221 cached urls"
+    },
+    {
+      "id": "offline-js",
+      "status": "PASS",
+      "detail": "Completed in 12 ms | 3"
+    },
+    {
+      "id": "offline-ts",
+      "status": "PASS",
+      "detail": "Completed in 11 ms | 7"
+    },
+    {
+      "id": "readonly-tab",
+      "status": "PASS",
+      "detail": "banner true new disabled true run true apply true"
+    },
+    {
+      "id": "pwa-update-dirty",
+      "status": "PASS",
+      "detail": "\"dirty-script\""
+    },
+    {
+      "id": "pwa-update-running",
+      "status": "PASS",
+      "detail": "Running…"
+    },
+    {
+      "id": "many-scripts",
+      "status": "PASS",
+      "detail": "created true board 100 visible 16 editors 0/1 workers 0 pan 198 ms",
+      "ms": 198
+    },
+    {
+      "id": "mobile-layout",
+      "status": "PASS",
+      "detail": "script editor opened at 390x844"
+    },
+    {
+      "id": "light-theme",
+      "status": "PASS",
+      "detail": "script card rendered in light theme"
+    }
+  ]
+}
