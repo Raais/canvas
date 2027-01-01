@@ -65,16 +65,46 @@ function readArrayLength(handle: JSValueHandle): number {
   }
 }
 
+function guestStringLength(handle: JSValueHandle): number {
+  const length = handle.length;
+  if (!Number.isFinite(length) || length < 0) return 0;
+  return Math.floor(length);
+}
+
+function boundedBigIntDecimal(handle: JSValueHandle, maxChars: number): string | null {
+  const internal = handle as unknown as {
+    vm: { _getExports: () => {
+      wasm_malloc: (size: number) => number;
+      wasm_free: (ptr: number) => void;
+      qjs_get_big_int_bytes: (valPtr: number, lenOutPtr: number) => number;
+      memory: { buffer: ArrayBuffer };
+    } };
+    ptr: number;
+  };
+  const exports = internal.vm._getExports();
+  const lenOutPtr = exports.wasm_malloc(4);
+  let bufPtr = 0;
+  try {
+    bufPtr = exports.qjs_get_big_int_bytes(internal.ptr, lenOutPtr);
+    if (bufPtr === 0) return null;
+    const len = new DataView(exports.memory.buffer).getUint32(lenOutPtr, true);
+    const maxBytes = Math.min(LIMITS.bigintBytes, Math.ceil((maxChars + 2) / Math.log10(256)) + 2);
+    if (len > maxBytes) return null;
+  } finally {
+    exports.wasm_free(lenOutPtr);
+    if (bufPtr) exports.wasm_free(bufPtr);
+  }
+  const text = handle.toBigInt().toString();
+  if (text.length > maxChars) return null;
+  return text;
+}
+
 function encodeString(handle: JSValueHandle, budget: Budget): EncodedValue {
-  if (handle.length > LIMITS.resultChars) return truncated(budget, 'string exceeds result character limit');
+  if (guestStringLength(handle) > LIMITS.resultChars) return truncated(budget, 'string exceeds result character limit');
   const text = handle.toString();
   const encoded = JSON.stringify(text);
   if (!charge(budget, encoded.length, utf8Bytes(encoded))) {
     return truncated(budget, 'encoded result exceeds remaining budget');
-  }
-  if (text.length > LIMITS.inspectStringChars) {
-    budget.truncated = true;
-    return { tag: 'string', value: clipToLimits(text, LIMITS.inspectStringChars, LIMITS.inspectStringChars * 3), truncated: true };
   }
   return { tag: 'string', value: text };
 }
@@ -104,8 +134,8 @@ export function extractValue(handle: JSValueHandle, depth: number, seen: number[
   }
   if (handle.isString) return encodeString(handle, budget);
   if (handle.isBigInt) {
-    const text = handle.toBigInt().toString();
-    if (text.length > LIMITS.inspectStringChars) return truncated(budget, 'bigint exceeds preview limit');
+    const text = boundedBigIntDecimal(handle, LIMITS.inspectStringChars);
+    if (text === null) return truncated(budget, 'bigint exceeds preview limit');
     if (!charge(budget, text.length, utf8Bytes(text))) return truncated(budget, 'encoded result exceeds remaining budget');
     return { tag: 'bigint', text };
   }
@@ -216,28 +246,31 @@ export function extractResult(handle: JSValueHandle): EncodedValue {
   return encoded;
 }
 
-export function formatConsoleArg(handle: JSValueHandle): string {
+export function formatConsoleArg(handle: JSValueHandle, maxChars: number = LIMITS.inspectStringChars, maxBytes: number = LIMITS.consoleBytes): string {
+  if (maxChars <= 0 || maxBytes <= 0) return '';
   if (handle.isString) {
-    if (handle.length > LIMITS.inspectStringChars) {
-      if (handle.length > LIMITS.resultChars) return 'string exceeds preview limit';
-      return clipToLimits(handle.toString(), LIMITS.inspectStringChars, LIMITS.consoleBytes);
-    }
-    return handle.toString();
+    const length = guestStringLength(handle);
+    if (length > LIMITS.resultChars) return clipToLimits('string exceeds preview limit', maxChars, maxBytes);
+    return clipToLimits(handle.toString(), maxChars, maxBytes);
   }
-  if (handle.isUndefined) return 'undefined';
-  if (handle.isNull) return 'null';
-  if (handle.isBool) return handle.toBoolean() ? 'true' : 'false';
+  if (handle.isUndefined) return clipToLimits('undefined', maxChars, maxBytes);
+  if (handle.isNull) return clipToLimits('null', maxChars, maxBytes);
+  if (handle.isBool) return clipToLimits(handle.toBoolean() ? 'true' : 'false', maxChars, maxBytes);
   if (handle.isNumber) {
     const value = handle.toNumber();
-    if (Number.isNaN(value)) return 'NaN';
-    if (value === Infinity) return 'Infinity';
-    if (value === -Infinity) return '-Infinity';
-    if (Object.is(value, -0)) return '-0';
-    return String(value);
+    if (Number.isNaN(value)) return clipToLimits('NaN', maxChars, maxBytes);
+    if (value === Infinity) return clipToLimits('Infinity', maxChars, maxBytes);
+    if (value === -Infinity) return clipToLimits('-Infinity', maxChars, maxBytes);
+    if (Object.is(value, -0)) return clipToLimits('-0', maxChars, maxBytes);
+    return clipToLimits(String(value), maxChars, maxBytes);
   }
-  if (handle.isBigInt) return `${handle.toBigInt().toString()}n`;
+  if (handle.isBigInt) {
+    const text = boundedBigIntDecimal(handle, Math.max(1, maxChars - 1));
+    if (text === null) return clipToLimits('bigint exceeds preview limit', maxChars, maxBytes);
+    return clipToLimits(`${text}n`, maxChars, maxBytes);
+  }
   const encoded = extractResult(handle);
-  return clipToLimits(JSON.stringify(encoded), LIMITS.inspectStringChars, LIMITS.consoleBytes);
+  return clipToLimits(JSON.stringify(encoded), maxChars, maxBytes);
 }
 
 export function measureEncoded(value: EncodedValue): { chars: number; bytes: number } {

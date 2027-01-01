@@ -7,37 +7,42 @@
       "id": "open-playground",
       "status": "PASS",
       "detail": "opened from Project menu",
-      "ms": 983
+      "ms": 713
     },
     {
       "id": "ts-example",
       "status": "PASS",
-      "detail": "▾ Array(1) 0 \"Alex\"",
-      "ms": 326
+      "detail": "Completed in 32 ms | ▾ Array(1) 0 \"Alex\" | log Total: 2",
+      "ms": 637
     },
     {
       "id": "js-arith",
       "status": "PASS",
-      "detail": "3",
-      "ms": 318
+      "detail": "Completed in 16 ms | 3",
+      "ms": 410
     },
     {
       "id": "ts-diagnostic",
       "status": "PASS",
-      "detail": "error line 1:7 Type 'string' is not assignable to type 'number'.",
-      "ms": 249
+      "detail": "Type 'string' is not assignable to type 'number'. | error line 1:7 Type 'string' is not assignable to type 'number'.",
+      "ms": 276
+    },
+    {
+      "id": "language-emitted-tab",
+      "status": "PASS",
+      "detail": "emitted tabs 0, selected Result"
     },
     {
       "id": "js-import-denied",
       "status": "PASS",
       "detail": "imports and exports are not available in the guest",
-      "ms": 147
+      "ms": 320
     },
     {
       "id": "stop-loop",
       "status": "PASS",
-      "detail": "42",
-      "ms": 624
+      "detail": "Completed in 7 ms | 42",
+      "ms": 627
     },
     {
       "id": "invalid-input",
@@ -50,9 +55,29 @@
       "detail": "\"draft-persist\""
     },
     {
+      "id": "large-string-copy",
+      "status": "PASS",
+      "detail": "copied 20000 chars, preview \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "id": "ts-runtime-location",
+      "status": "PASS",
+      "detail": "Error: ts-boom (original TS 2:11) | Error: ts-boom (original TS 2:11) (line 2:11)"
+    },
+    {
+      "id": "focus-trap",
+      "status": "PASS",
+      "detail": "initial true, after cycle true"
+    },
+    {
       "id": "board-note-smoke",
       "status": "PASS",
       "detail": "text notes 1"
+    },
+    {
+      "id": "canvas-undo-search",
+      "status": "PASS",
+      "detail": "undo text Empty note\n\njust now | 01/01, search dialogs 1"
     },
     {
       "id": "no-remote-network",
@@ -65,20 +90,35 @@
       "detail": "http://127.0.0.1:4180/canvas/assets/quickjs-capped-Chi70zLZ.wasm"
     },
     {
+      "id": "readonly-tab",
+      "status": "PASS",
+      "detail": "notice This tab is read-only. You can inspect the draft, but not run or save it., run disabled true, editable false"
+    },
+    {
+      "id": "offline-cache-inventory",
+      "status": "PASS",
+      "detail": "216 cached urls"
+    },
+    {
       "id": "offline-js",
       "status": "PASS",
-      "detail": "3"
+      "detail": "Completed in 13 ms | 3"
     },
     {
       "id": "offline-ts",
       "status": "PASS",
-      "detail": "7"
+      "detail": "Completed in 12 ms | 7"
+    },
+    {
+      "id": "offline-network",
+      "status": "PASS",
+      "detail": "offline requests 16, all local or cache"
     },
     {
       "id": "repeat-runs",
       "status": "PASS",
-      "detail": "100/100 runs returned 3",
-      "ms": 24091
+      "detail": "100/100 fresh completions returned 3",
+      "ms": 25902
     }
   ]
 }

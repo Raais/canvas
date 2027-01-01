@@ -81,7 +81,6 @@ export class RuntimeController {
     language: Language;
     source: string;
     inputText: string;
-    timeoutMs?: number;
   }): { ok: true; jobId: string; generation: number } | { ok: false; message: string } {
     const sourceCheck = validatePublicSource(input.source);
     if (!sourceCheck.ok) return sourceCheck;
@@ -99,7 +98,7 @@ export class RuntimeController {
       language: input.language,
       source: input.source,
       inputText: input.inputText,
-      timeoutMs: input.timeoutMs ?? LIMITS.executionMs,
+      timeoutMs: LIMITS.executionMs,
     };
     this.active = job;
     this.publish({
@@ -110,11 +109,12 @@ export class RuntimeController {
       compiled: null,
       diagnostics: null,
     });
-    this.compileThenRun(job);
+    if (this.isCurrent(job)) this.compileThenRun(job);
     return { ok: true, jobId: job.jobId, generation: job.generation };
   }
 
   diagnose(source: string, language: Language): void {
+    if (this.active) return;
     const sourceCheck = validatePublicSource(source);
     if (!sourceCheck.ok) {
       this.publish({
@@ -177,7 +177,6 @@ export class RuntimeController {
     this.stopStartedAt = this.now();
     this.cancelDiagnose();
     if (this.active) this.invalidateActive('cancelled', 'stopped by user');
-    else this.publish({ status: this.state.status === 'idle' ? 'idle' : 'cancelled' });
   }
 
   dispose(): void {
@@ -187,12 +186,17 @@ export class RuntimeController {
   }
 
   private compileThenRun(job: ActiveJob): void {
+    if (!this.isCurrent(job)) return;
     this.terminateCompiler();
     let worker: WorkerLike;
     try {
       worker = this.options.createCompilerWorker();
     } catch (error) {
       this.finishFailure(job, 'unavailable-engine', error instanceof Error ? error.message : 'compiler worker creation failed');
+      return;
+    }
+    if (!this.isCurrent(job)) {
+      worker.terminate();
       return;
     }
     this.compilerWorker = worker;
@@ -224,7 +228,7 @@ export class RuntimeController {
         return;
       }
       this.publish({ status: 'running' });
-      this.execute(job, data.js, data.sourceMap);
+      if (this.isCurrent(job)) this.execute(job, data.js, data.sourceMap);
     });
     worker.addEventListener('error', (event) => {
       if (!this.isCurrent(job) || this.compilerWorker !== worker) return;
@@ -239,6 +243,11 @@ export class RuntimeController {
       this.terminateCompiler();
       this.finishFailure(job, 'invalid-request', 'compiler worker messageerror');
     });
+    if (!this.isCurrent(job) || this.compilerWorker !== worker) {
+      worker.terminate();
+      if (this.compilerWorker === worker) this.compilerWorker = null;
+      return;
+    }
     try {
       worker.postMessage({
         type: 'compile',
@@ -255,12 +264,17 @@ export class RuntimeController {
   }
 
   private execute(job: ActiveJob, source: string, sourceMap: string | null): void {
+    if (!this.isCurrent(job)) return;
     this.terminateRuntime();
     let worker: WorkerLike;
     try {
       worker = this.options.createRuntimeWorker();
     } catch (error) {
       this.finishFailure(job, 'unavailable-engine', error instanceof Error ? error.message : 'runtime worker creation failed');
+      return;
+    }
+    if (!this.isCurrent(job)) {
+      worker.terminate();
       return;
     }
     this.runtimeWorker = worker;
@@ -313,8 +327,13 @@ export class RuntimeController {
       language: 'javascript',
       source,
       inputText: job.inputText,
-      timeoutMs: job.timeoutMs,
+      timeoutMs: LIMITS.executionMs,
     };
+    if (!this.isCurrent(job) || this.runtimeWorker !== worker) {
+      worker.terminate();
+      if (this.runtimeWorker === worker) this.runtimeWorker = null;
+      return;
+    }
     try {
       worker.postMessage(request);
     } catch (error) {
@@ -353,7 +372,7 @@ export class RuntimeController {
   }
 
   private finishFailure(job: ActiveJob, kind: Exclude<RunResult['kind'], 'success'>, message: string): void {
-    if (!this.isCurrent(job) && this.active !== null) return;
+    if (!this.isCurrent(job)) return;
     this.active = null;
     this.publish({
       status: 'failed',

@@ -155,6 +155,87 @@ describe('production QuickJS adapter under Bun', () => {
     if (next.ok) expect(next.value).toEqual({ tag: 'number', value: 42 });
   });
 
+  test('keeps complete strings longer than the preview cap', async () => {
+    const result = await runWasi({
+      source: '"x".repeat(20000)',
+      inputJson: 'null',
+      timeoutMs: 5000,
+      wasmBytes: wasmBytes(),
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.tag).toBe('string');
+      expect(result.value.truncated === true).toBe(false);
+      expect(typeof result.value.value === 'string' ? result.value.value.length : 0).toBe(20000);
+    }
+  });
+
+  test('caps console argument count and bounds huge BigInt formatting', async () => {
+    const many = await runWasi({
+      source: `console.log(${Array.from({ length: 40 }, (_, index) => index).join(',')}); 1`,
+      inputJson: 'null',
+      timeoutMs: 5000,
+      wasmBytes: wasmBytes(),
+    });
+    expect(many.ok).toBe(true);
+    if (many.ok) {
+      expect(many.consoleTruncated).toBe(true);
+      expect(many.console[0]?.text.includes('31')).toBe(true);
+      expect(many.console[0]?.text.includes('39')).toBe(false);
+    }
+    const huge = await runWasi({
+      source: 'console.log(1n << 200000n); 1',
+      inputJson: 'null',
+      timeoutMs: 5000,
+      wasmBytes: wasmBytes(),
+    });
+    expect(huge.ok).toBe(true);
+    if (huge.ok) {
+      expect(huge.console[0]?.text.includes('bigint exceeds preview limit')).toBe(true);
+      expect((huge.console[0]?.text.length ?? 0)).toBeLessThanOrEqual(LIMITS.inspectStringChars);
+    }
+    const recovered = await runWasi({
+      source: '42',
+      inputJson: 'null',
+      timeoutMs: 5000,
+      wasmBytes: wasmBytes(),
+    });
+    expect(recovered.ok).toBe(true);
+  });
+
+  test('denies host APIs individually and keeps a fresh guest marker', async () => {
+    const denied = [
+      'window', 'document', 'fetch', 'XMLHttpRequest', 'WebSocket', 'localStorage',
+      'sessionStorage', 'indexedDB', 'Worker', 'SharedWorker', 'process', 'require',
+      'std', 'os', 'Canvas',
+    ];
+    for (const name of denied) {
+      const result = await runWasi({
+        source: `typeof ${name}`,
+        inputJson: 'null',
+        timeoutMs: 5000,
+        wasmBytes: wasmBytes(),
+      });
+      expect(result.ok).toBe(true);
+      if (result.ok) expect(result.value).toEqual({ tag: 'string', value: 'undefined' });
+    }
+    const marker = await runWasi({
+      source: 'globalThis.__guestMarker = 7; typeof globalThis.__guestMarker',
+      inputJson: 'null',
+      timeoutMs: 5000,
+      wasmBytes: wasmBytes(),
+    });
+    expect(marker.ok).toBe(true);
+    const isolated = await runWasi({
+      source: 'typeof globalThis.__guestMarker',
+      inputJson: 'null',
+      timeoutMs: 5000,
+      wasmBytes: wasmBytes(),
+    });
+    expect(isolated.ok).toBe(true);
+    if (isolated.ok) expect(isolated.value).toEqual({ tag: 'string', value: 'undefined' });
+  });
+
   test('raised test-only heap still cannot exceed the 128 MiB WASM ceiling', async () => {
     const result = await runWasi({
       source: 'new ArrayBuffer(160*1024*1024).byteLength',

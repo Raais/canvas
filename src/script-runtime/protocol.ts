@@ -1,5 +1,5 @@
 import { LIMITS } from './limits';
-import { utf8Bytes } from './utf8';
+import { jsonStringUtf8Bytes, utf8Bytes } from './utf8';
 
 export type Language = 'javascript' | 'typescript';
 
@@ -175,9 +175,16 @@ function isPositiveLocation(value: unknown): value is number | null {
   return value === null || (typeof value === 'number' && Number.isInteger(value) && value >= 1);
 }
 
+export function serializedEncodedSize(value: EncodedValue): { chars: number; bytes: number } {
+  const text = JSON.stringify(value);
+  return { chars: text.length, bytes: utf8Bytes(text) };
+}
+
 export function validateEncodedValue(value: unknown): value is EncodedValue {
   const state = { entries: 0, chars: 0, bytes: 0 };
-  return walkEncoded(value, 0, state);
+  if (!walkEncoded(value, 0, state)) return false;
+  const serialized = serializedEncodedSize(value as EncodedValue);
+  return serialized.chars <= LIMITS.resultChars && serialized.bytes <= LIMITS.resultBytes;
 }
 
 function walkEncoded(value: unknown, depth: number, state: { entries: number; chars: number; bytes: number }): boolean {
@@ -208,11 +215,13 @@ function walkEncoded(value: unknown, depth: number, state: { entries: number; ch
     case 'number':
       if (raw.text !== undefined) return raw.value === undefined && ['NaN', 'Infinity', '-Infinity', '-0'].includes(raw.text);
       return typeof raw.value === 'number' && Number.isFinite(raw.value);
-    case 'string':
+    case 'string': {
       if (typeof raw.value !== 'string' || raw.value.length > LIMITS.resultChars) return false;
-      state.chars += raw.value.length;
-      state.bytes += utf8Bytes(raw.value);
+      const escaped = jsonStringUtf8Bytes(raw.value);
+      state.chars += raw.value.length + 2;
+      state.bytes += escaped;
       return state.chars <= LIMITS.resultChars && state.bytes <= LIMITS.resultBytes;
+    }
     case 'bigint':
     case 'truncated':
     case 'unsupported':
@@ -269,8 +278,8 @@ export function validateRunRequest(value: unknown): { ok: true; request: RunRequ
   if (typeof raw.inputText !== 'string') return { ok: false, message: 'inputText must be a string' };
   if (raw.inputText.length > LIMITS.inputChars) return { ok: false, message: 'input exceeds 2,000,000 characters' };
   if (utf8Bytes(raw.inputText) > LIMITS.inputBytes) return { ok: false, message: 'input exceeds 2 MiB' };
-  if (typeof raw.timeoutMs !== 'number' || !Number.isFinite(raw.timeoutMs) || raw.timeoutMs < 1 || raw.timeoutMs > 30_000) {
-    return { ok: false, message: 'timeoutMs out of range' };
+  if (raw.timeoutMs !== LIMITS.executionMs) {
+    return { ok: false, message: 'timeoutMs must match the fixed execution deadline' };
   }
   return {
     ok: true,

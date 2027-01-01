@@ -7,19 +7,20 @@ import {
   DEFAULT_JS_SOURCE,
   DEFAULT_TS_SOURCE,
   defaultDraft,
-  readDraft,
+  draftFitsLimits,
+  loadDraft,
   writeDraft,
+  type DraftStorage,
   type PlaygroundDraft,
   type PlaygroundTab,
 } from '../script-runtime/draft';
-import { parseInputText, type CompileDiagnostic, type EncodedValue, type RunResult } from '../script-runtime/protocol';
+import { parseInputText, validatePublicSource, type CompileDiagnostic, type EncodedValue, type RunResult } from '../script-runtime/protocol';
 import { createScriptRunner, type ScriptRunner } from '../script-runtime/runner';
+import { utf8Bytes } from '../script-runtime/utf8';
 import { ResultTree } from './ResultTree';
 import { ScriptEditor, type ScriptEditorHandle } from './ScriptEditor';
 
-type PlaygroundStorage = Pick<Storage, 'getItem' | 'setItem'>;
-
-function browserStorage(): PlaygroundStorage | null {
+function browserStorage(): DraftStorage | null {
   try {
     return globalThis.localStorage;
   } catch {
@@ -36,6 +37,20 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
+function focusableElements(root: HTMLElement): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(
+    'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"]), .cm-content',
+  )].filter((element) => element.tabIndex !== -1 && !element.hasAttribute('disabled'));
+}
+
+function loadNotice(status: ReturnType<typeof loadDraft>['status'], readOnly: boolean): string | null {
+  if (readOnly) return 'This tab is read-only. You can inspect the draft, but not run or save it.';
+  if (status === 'unavailable') return 'Browser storage is unavailable. Draft changes will not be saved.';
+  if (status === 'corrupt') return 'The stored Playground draft could not be restored.';
+  if (status === 'oversized') return 'The stored Playground draft exceeded the size limit and was not restored.';
+  return null;
+}
+
 export function ScriptPlayground({
   readOnly,
   onClose,
@@ -45,33 +60,56 @@ export function ScriptPlayground({
   readOnly: boolean;
   onClose: () => void;
   onRunningChange?: (running: boolean) => void;
-  registerFlush?: (flush: (() => void) | null) => void;
+  registerFlush?: (flush: (() => boolean) | null) => void;
 }) {
   const storage = useMemo(() => browserStorage(), []);
-  const initial = useMemo(() => readDraft(storage), [storage]);
+  const loaded = useMemo(() => loadDraft(storage), [storage]);
+  const initial = loaded.draft;
   const [language, setLanguage] = useState(initial.language);
   const [source, setSource] = useState(initial.source);
   const [inputText, setInputText] = useState(initial.inputText);
-  const [tab, setTab] = useState<PlaygroundTab>(initial.tab);
+  const [tab, setTab] = useState<PlaygroundTab>(initial.tab === 'emitted' && initial.language !== 'typescript' ? 'result' : initial.tab);
   const [status, setStatus] = useState('Idle');
+  const [generation, setGeneration] = useState(0);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<RunResult | null>(null);
   const [diagnostics, setDiagnostics] = useState<CompileDiagnostic[]>([]);
   const [emitted, setEmitted] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(readOnly ? 'This tab is read-only. You can inspect the draft, but not run or save it.' : null);
+  const [notice, setNotice] = useState<string | null>(loadNotice(loaded.status, readOnly));
   const runnerRef = useRef<ScriptRunner | null>(null);
   const editorRef = useRef<ScriptEditorHandle | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const draftRef = useRef<PlaygroundDraft>(initial);
   const persistTimer = useRef<number | null>(null);
   const snapshotRef = useRef({ language, source, inputText });
+  const onRunningChangeRef = useRef(onRunningChange);
+  const registerFlushRef = useRef(registerFlush);
+  const readOnlyRef = useRef(readOnly);
+  const skipPersistRef = useRef(loaded.status === 'corrupt' || loaded.status === 'oversized');
+  const dirtyRef = useRef(false);
 
+  onRunningChangeRef.current = onRunningChange;
+  registerFlushRef.current = registerFlush;
+  readOnlyRef.current = readOnly;
   draftRef.current = { version: 1, language, source, inputText, tab };
 
   const persist = useCallback(() => {
-    if (readOnly) return;
-    writeDraft(storage, draftRef.current);
-  }, [readOnly, storage]);
+    if (readOnlyRef.current) return true;
+    if (skipPersistRef.current && !dirtyRef.current) return true;
+    const draft = draftRef.current;
+    if (!draftFitsLimits(draft)) {
+      setNotice('The draft exceeds the source or input size limit and was not saved.');
+      return false;
+    }
+    const saved = writeDraft(storage, draft);
+    if (!saved) {
+      setNotice(storage ? 'The Playground draft could not be saved.' : 'Browser storage is unavailable. Draft changes will not be saved.');
+      return false;
+    }
+    skipPersistRef.current = false;
+    return true;
+  }, [storage]);
 
   useEffect(() => {
     const runner = createScriptRunner();
@@ -79,7 +117,8 @@ export function ScriptPlayground({
     const unsubscribe = runner.subscribe((state) => {
       const busy = state.status === 'compiling' || state.status === 'running';
       setRunning(busy);
-      onRunningChange?.(busy);
+      setGeneration(state.generation);
+      onRunningChangeRef.current?.(busy);
       if (state.status === 'compiling') setStatus('Compiling…');
       else if (state.status === 'running') setStatus('Running…');
       else if (state.status === 'cancelled') setStatus('Stopped');
@@ -104,14 +143,14 @@ export function ScriptPlayground({
       unsubscribe();
       runner.dispose();
       runnerRef.current = null;
-      onRunningChange?.(false);
+      onRunningChangeRef.current?.(false);
     };
-  }, [onRunningChange]);
+  }, []);
 
   useEffect(() => {
-    registerFlush?.(persist);
-    return () => registerFlush?.(null);
-  }, [persist, registerFlush]);
+    registerFlushRef.current?.(persist);
+    return () => registerFlushRef.current?.(null);
+  }, [persist]);
 
   useEffect(() => {
     if (!readOnly) return;
@@ -130,12 +169,25 @@ export function ScriptPlayground({
 
   useEffect(() => {
     const runner = runnerRef.current;
-    if (!runner || language !== 'typescript') return;
+    if (!runner || language !== 'typescript' || running) return;
     const timer = window.setTimeout(() => runner.diagnose(source, language), 400);
     return () => window.clearTimeout(timer);
-  }, [language, source]);
+  }, [language, source, running]);
+
+  useEffect(() => {
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (readOnlyRef.current) return;
+      if (!persist()) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [persist]);
 
   const markEdited = () => {
+    dirtyRef.current = true;
     const runner = runnerRef.current;
     if (runner && (runner.state.status === 'compiling' || runner.state.status === 'running')) runner.stop();
     setResult(null);
@@ -148,6 +200,18 @@ export function ScriptPlayground({
       setNotice('This tab is read-only and cannot run scripts.');
       return;
     }
+    const sourceCheck = validatePublicSource(source);
+    if (!sourceCheck.ok) {
+      setNotice(sourceCheck.message);
+      setStatus(sourceCheck.message);
+      setTab('problems');
+      return;
+    }
+    if (inputText.length > LIMITS.inputChars || utf8Bytes(inputText) > LIMITS.inputBytes) {
+      setNotice('input exceeds limit');
+      setStatus('input exceeds limit');
+      return;
+    }
     const parsed = parseInputText(inputText);
     if (!parsed.ok) {
       setNotice(parsed.message);
@@ -156,14 +220,20 @@ export function ScriptPlayground({
     }
     setNotice(null);
     snapshotRef.current = { language, source, inputText };
-    runnerRef.current?.run({ language, source, inputText });
+    const pending = runnerRef.current?.run({ language, source, inputText });
+    void pending?.then((runResult) => {
+      if (runResult.jobId !== 'invalid' || runResult.kind === 'success') return;
+      setNotice(runResult.message);
+      setStatus(runResult.message);
+      setTab('problems');
+    });
   };
 
   const stop = () => runnerRef.current?.stop();
 
   const close = () => {
     runnerRef.current?.stop();
-    persist();
+    if (!persist() && !window.confirm('The Playground draft could not be saved. Close anyway?')) return;
     onClose();
   };
 
@@ -183,19 +253,44 @@ export function ScriptPlayground({
     setNotice(ok ? (formatted.mode === 'preview' ? 'Copied preview.' : 'Result copied.') : 'The browser could not copy that.');
   };
 
+  const switchLanguage = (next: 'javascript' | 'typescript') => {
+    if (language === next) return;
+    markEdited();
+    setLanguage(next);
+    setDiagnostics([]);
+    if (next === 'javascript' && tab === 'emitted') setTab('result');
+  };
+
   const inputProblem = parseInputText(inputText);
   const successValue = result?.kind === 'success' ? result.value : null;
   const copyLabel = successValue && formatResultCopy(successValue).mode === 'preview' ? 'Copy preview' : 'Copy result';
+  const sizeProblem = !draftFitsLimits({ source, inputText });
 
   return (
     <div className="script-layer" onPointerDown={(event) => event.stopPropagation()}>
       <div
+        ref={dialogRef}
         className="script-playground"
         role="dialog"
         aria-modal="true"
         aria-label="Script Playground"
         onKeyDown={(event) => {
           event.stopPropagation();
+          if (event.key === 'Tab' && dialogRef.current) {
+            const items = focusableElements(dialogRef.current);
+            if (items.length > 0) {
+              const first = items[0]!;
+              const last = items[items.length - 1]!;
+              const active = document.activeElement;
+              if (event.shiftKey && (active === first || !dialogRef.current.contains(active))) {
+                event.preventDefault();
+                last.focus();
+              } else if (!event.shiftKey && (active === last || !dialogRef.current.contains(active))) {
+                event.preventDefault();
+                first.focus();
+              }
+            }
+          }
           if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
           event.preventDefault();
           close();
@@ -207,8 +302,8 @@ export function ScriptPlayground({
             <h2>Script Playground</h2>
           </div>
           <div className="script-lang" role="group" aria-label="Language">
-            <button type="button" aria-pressed={language === 'javascript'} onClick={() => { if (language !== 'javascript') { markEdited(); setLanguage('javascript'); setDiagnostics([]); } }}>JavaScript</button>
-            <button type="button" aria-pressed={language === 'typescript'} onClick={() => { if (language !== 'typescript') { markEdited(); setLanguage('typescript'); setDiagnostics([]); } }}>TypeScript</button>
+            <button type="button" aria-pressed={language === 'javascript'} onClick={() => switchLanguage('javascript')}>JavaScript</button>
+            <button type="button" aria-pressed={language === 'typescript'} onClick={() => switchLanguage('typescript')}>TypeScript</button>
           </div>
           <button type="button" className="script-run" onClick={run} disabled={readOnly || running}>
             <Play size={14} strokeWidth={1.75} />
@@ -218,13 +313,14 @@ export function ScriptPlayground({
             <Square size={14} strokeWidth={1.75} />
             Stop
           </button>
-          <p className="script-status" role="status">{status}</p>
+          <p className="script-status" role="status" data-generation={generation}>{status}</p>
           <button ref={closeRef} type="button" className="icon-button" aria-label="Close Script Playground" title="Close" onClick={close}>
             <X size={15} strokeWidth={1.75} />
           </button>
         </header>
         <p className="script-privacy">Runs locally in an isolated WASM runtime. No browser, file, or network access. Only the input below is supplied.</p>
         {notice ? <p className="script-notice" role="status">{notice}</p> : null}
+        {sizeProblem ? <p className="script-notice" role="status">Source or input exceeds the Playground size limit.</p> : null}
         <div className="script-toolbar">
           <button type="button" onClick={resetExample} disabled={readOnly}>Reset example</button>
           <button type="button" onClick={() => void copyText(source).then((ok) => setNotice(ok ? 'Source copied.' : 'The browser could not copy that.'))}><Copy size={13} /> Copy source</button>
@@ -307,7 +403,7 @@ export function ScriptPlayground({
                   </ul>
                 ) : <p className="script-empty">{result && result.kind !== 'success' ? `${result.message}${result.line ? ` (line ${result.line}:${result.column ?? 1})` : ''}` : 'No problems.'}</p>
               ) : null}
-              {tab === 'emitted' ? (
+              {tab === 'emitted' && language === 'typescript' ? (
                 emitted ? <pre className="script-emitted">{emitted}</pre> : <p className="script-empty">Emitted JavaScript appears after a successful TypeScript compile.</p>
               ) : null}
             </div>

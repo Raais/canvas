@@ -1,3 +1,4 @@
+import { ENGINE_LABEL } from './limits';
 import { RuntimeController, type ControllerState, type WorkerLike } from './controller';
 import type { Language, RunResult } from './protocol';
 import { createCompilerWorker, createRuntimeWorker } from './worker-factory';
@@ -26,6 +27,27 @@ export interface ScriptRunnerOptions {
   createCompilerWorker?: () => WorkerLike;
 }
 
+function invalidResult(message: string): RunResult {
+  return {
+    type: 'result',
+    jobId: 'invalid',
+    generation: 0,
+    kind: 'invalid-request',
+    engineLabel: ENGINE_LABEL,
+    message,
+    line: null,
+    column: null,
+    locationKind: 'unavailable',
+    console: [],
+    consoleTruncated: false,
+    durationMs: 0,
+  };
+}
+
+function isTerminal(status: ControllerState['status']): boolean {
+  return status === 'succeeded' || status === 'failed' || status === 'cancelled';
+}
+
 export function createScriptRunner(options: ScriptRunnerOptions = {}): ScriptRunner {
   const controller = new RuntimeController({
     createRuntimeWorker: options.createRuntimeWorker ?? createRuntimeWorker,
@@ -50,31 +72,33 @@ export function createScriptRunner(options: ScriptRunnerOptions = {}): ScriptRun
     },
     run(job) {
       return new Promise((resolve) => {
-        const started = controller.run(job);
+        let settled = false;
+        let started: { ok: true; jobId: string; generation: number } | { ok: false; message: string } | null = null;
+        const settle = (result: RunResult) => {
+          if (settled) return;
+          settled = true;
+          unsubscribe();
+          resolve(result);
+        };
+        const unsubscribe = controller.subscribe((state) => {
+          if (!started || !started.ok) return;
+          if (state.jobId !== started.jobId || state.generation !== started.generation) return;
+          if (isTerminal(state.status) && state.result) settle(state.result);
+        });
+        started = controller.run(job);
         if (!started.ok) {
-          resolve({
-            type: 'result',
-            jobId: 'invalid',
-            generation: 0,
-            kind: 'invalid-request',
-            engineLabel: 'playground',
-            message: started.message,
-            line: null,
-            column: null,
-            locationKind: 'unavailable',
-            console: [],
-            consoleTruncated: false,
-            durationMs: 0,
-          });
+          settle(invalidResult(started.message));
           return;
         }
-        const unsubscribe = controller.subscribe((state) => {
-          if (state.jobId !== started.jobId || state.generation !== started.generation) return;
-          if (state.status === 'succeeded' || state.status === 'failed' || state.status === 'cancelled') {
-            unsubscribe();
-            if (state.result) resolve(state.result);
-          }
-        });
+        const state = controller.state;
+        if (
+          state.jobId === started.jobId
+          && state.generation === started.generation
+          && isTerminal(state.status)
+          && state.result
+        ) {
+          settle(state.result);
+        }
       });
     },
   };

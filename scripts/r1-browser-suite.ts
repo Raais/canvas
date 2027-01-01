@@ -20,11 +20,19 @@ const expectedIds = [
   'invalid-input',
   'offline-js',
   'offline-ts',
+  'offline-cache-inventory',
+  'offline-network',
   'repeat-runs',
   'no-remote-network',
   'wasm-request',
   'board-note-smoke',
   'reload-draft',
+  'large-string-copy',
+  'ts-runtime-location',
+  'language-emitted-tab',
+  'focus-trap',
+  'readonly-tab',
+  'canvas-undo-search',
 ];
 
 function record(id: string, status: CaseResult['status'], detail: string, ms?: number) {
@@ -61,16 +69,36 @@ async function setEditor(page: Page, source: string): Promise<void> {
 }
 
 async function runAndWait(page: Page, timeout = 20_000): Promise<string> {
+  const before = (await page.locator('.script-status').getAttribute('data-generation')) ?? '0';
   await page.getByRole('button', { name: 'Run' }).click();
-  await page.waitForFunction(() => {
-    const status = document.querySelector('.script-status')?.textContent ?? '';
-    return status.startsWith('Completed') || status === 'Stopped' || (!status.startsWith('Compil') && !status.startsWith('Runn') && status !== 'Idle');
-  }, undefined, { timeout });
+  await page.waitForFunction((previous) => {
+    const status = document.querySelector('.script-status');
+    const generation = status?.getAttribute('data-generation') ?? '0';
+    const text = status?.textContent ?? '';
+    if (generation === previous) return false;
+    return text.startsWith('Completed') || text === 'Stopped' || (!text.startsWith('Compil') && !text.startsWith('Runn') && text !== 'Idle');
+  }, before, { timeout });
   return (await page.locator('.script-status').textContent()) ?? '';
 }
 
 async function outputText(page: Page): Promise<string> {
-  return (await page.locator('.script-output').innerText()) ?? '';
+  return ((await page.locator('.script-output').innerText()) ?? '').replace(/\s+/g, ' ').trim();
+}
+
+function localOnly(urls: string[]): string[] {
+  return urls.filter((url) => !url.startsWith('http://127.0.0.1:4180/') && !url.startsWith('blob:') && !url.startsWith('data:'));
+}
+
+async function cacheInventory(page: Page): Promise<string[]> {
+  return page.evaluate(async () => {
+    const names = await caches.keys();
+    const urls: string[] = [];
+    for (const name of names) {
+      const cache = await caches.open(name);
+      for (const request of await cache.keys()) urls.push(request.url);
+    }
+    return urls;
+  });
 }
 
 async function main() {
@@ -94,7 +122,11 @@ async function main() {
   try {
     await waitForPreview();
     browser = await chromium.launch({ executablePath: chromePath, headless: true });
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' });
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      colorScheme: 'dark',
+      permissions: ['clipboard-read', 'clipboard-write'],
+    });
     const page = await context.newPage();
     const requests: string[] = [];
     context.on('request', (request) => requests.push(request.url()));
@@ -107,36 +139,46 @@ async function main() {
     record('open-playground', 'PASS', 'opened from Project menu', Date.now() - startedOpen);
 
     const startedTs = Date.now();
-    await runAndWait(page);
+    const tsStatus = await runAndWait(page);
+    await page.getByRole('tab', { name: 'Result' }).click();
     const tsOut = await outputText(page);
     const tsConsole = await page.getByRole('tab', { name: 'Console' }).click().then(() => outputText(page));
-    if (tsOut.includes('Alex') && tsConsole.includes('Total:') && tsConsole.includes('2')) {
-      record('ts-example', 'PASS', tsOut.replace(/\s+/g, ' ').slice(0, 180), Date.now() - startedTs);
+    if (tsStatus.startsWith('Completed') && tsOut.includes('Array(1)') && tsOut.includes('"Alex"') && tsConsole.includes('log Total: 2')) {
+      record('ts-example', 'PASS', `${tsStatus} | ${tsOut} | ${tsConsole}`, Date.now() - startedTs);
     } else {
-      record('ts-example', 'FAIL', `${tsOut} | ${tsConsole}`, Date.now() - startedTs);
+      record('ts-example', 'FAIL', `${tsStatus} | ${tsOut} | ${tsConsole}`, Date.now() - startedTs);
     }
 
     await page.getByRole('button', { name: 'JavaScript' }).click();
     await setEditor(page, '1 + 2');
     const startedJs = Date.now();
-    await runAndWait(page);
+    const jsStatus = await runAndWait(page);
     await page.getByRole('tab', { name: 'Result' }).click();
     const jsOut = await outputText(page);
-    record('js-arith', jsOut.includes('3') ? 'PASS' : 'FAIL', jsOut.replace(/\s+/g, ' ').slice(0, 180), Date.now() - startedJs);
+    record('js-arith', jsStatus.startsWith('Completed') && jsOut === '3' ? 'PASS' : 'FAIL', `${jsStatus} | ${jsOut}`, Date.now() - startedJs);
 
     await page.getByRole('button', { name: 'TypeScript' }).click();
     await setEditor(page, "const n: number = 'text';");
     const startedDiag = Date.now();
-    await runAndWait(page);
+    const diagStatus = await runAndWait(page);
     const problems = await page.getByRole('tab', { name: 'Problems' }).click().then(() => outputText(page));
-    record('ts-diagnostic', /not assignable|string/i.test(problems) ? 'PASS' : 'FAIL', problems.replace(/\s+/g, ' ').slice(0, 220), Date.now() - startedDiag);
+    record(
+      'ts-diagnostic',
+      problems.includes("Type 'string' is not assignable to type 'number'.") && /line 1:/.test(problems) ? 'PASS' : 'FAIL',
+      `${diagStatus} | ${problems.slice(0, 220)}`,
+      Date.now() - startedDiag,
+    );
 
+    await page.getByRole('tab', { name: 'Emitted JS' }).click();
     await page.getByRole('button', { name: 'JavaScript' }).click();
+    const emittedTab = await page.getByRole('tab', { name: 'Emitted JS' }).count();
+    const selected = await page.locator('.script-tabs button[aria-selected="true"]').textContent();
+    record('language-emitted-tab', emittedTab === 0 && selected === 'Result' ? 'PASS' : 'FAIL', `emitted tabs ${emittedTab}, selected ${selected}`);
+
     await setEditor(page, 'import fs from "fs"; 1');
     const startedImport = Date.now();
-    await runAndWait(page);
-    const importStatus = (await page.locator('.script-status').textContent()) ?? '';
-    record('js-import-denied', /import|export|not available/i.test(importStatus) ? 'PASS' : 'FAIL', importStatus, Date.now() - startedImport);
+    const importStatus = await runAndWait(page);
+    record('js-import-denied', importStatus === 'imports and exports are not available in the guest' ? 'PASS' : 'FAIL', importStatus, Date.now() - startedImport);
 
     await setEditor(page, 'while (true) {}');
     await page.getByRole('button', { name: 'Run' }).click();
@@ -146,58 +188,136 @@ async function main() {
     await page.getByRole('button', { name: 'Stop' }).click();
     await page.waitForFunction(() => (document.querySelector('.script-status')?.textContent ?? '') === 'Stopped');
     await setEditor(page, '42');
-    await runAndWait(page);
+    const recoveredStatus = await runAndWait(page);
     await page.getByRole('tab', { name: 'Result' }).click();
     const recovered = await outputText(page);
-    record('stop-loop', recovered.includes('42') ? 'PASS' : 'FAIL', recovered.replace(/\s+/g, ' ').slice(0, 180), Date.now() - startedStop);
+    record('stop-loop', recoveredStatus.startsWith('Completed') && recovered === '42' ? 'PASS' : 'FAIL', `${recoveredStatus} | ${recovered}`, Date.now() - startedStop);
 
     await page.locator('#script-input').fill('{');
     await page.getByRole('button', { name: 'Run' }).click();
     const notice = (await page.locator('.script-notice').textContent()) ?? '';
-    record('invalid-input', /JSON/i.test(notice) ? 'PASS' : 'FAIL', notice);
+    record('invalid-input', notice === 'input must be empty or valid JSON' ? 'PASS' : 'FAIL', notice);
 
     await page.locator('#script-input').fill('null');
     await setEditor(page, '"draft-persist"');
     await page.getByRole('button', { name: 'Close Script Playground' }).click();
     await page.reload({ waitUntil: 'networkidle' });
     await openPlayground(page);
-    const restored = await page.locator('.script-editor .cm-content').innerText();
-    record('reload-draft', restored.includes('draft-persist') ? 'PASS' : 'FAIL', restored.slice(0, 120));
+    const restored = (await page.locator('.script-editor .cm-content').innerText()).trim();
+    record('reload-draft', restored === '"draft-persist"' ? 'PASS' : 'FAIL', restored.slice(0, 120));
+
+    await setEditor(page, '"x".repeat(20000)');
+    const largeStatus = await runAndWait(page);
+    await page.getByRole('tab', { name: 'Result' }).click();
+    const preview = await outputText(page);
+    await page.getByRole('button', { name: 'Copy result' }).click();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    record(
+      'large-string-copy',
+      largeStatus.startsWith('Completed') && copied === 'x'.repeat(20000) && preview.includes('…') && (await page.getByRole('button', { name: 'Copy result' }).count()) === 1
+        ? 'PASS'
+        : 'FAIL',
+      `copied ${copied.length} chars, preview ${preview.slice(0, 80)}`,
+    );
+
+    await page.getByRole('button', { name: 'TypeScript' }).click();
+    await setEditor(page, 'const n: number = 1;\nthrow new Error("ts-boom");');
+    const tsRuntime = await runAndWait(page);
+    await page.getByRole('tab', { name: 'Problems' }).click();
+    const tsProblem = await outputText(page);
+    record(
+      'ts-runtime-location',
+      tsRuntime.includes('ts-boom') && /line 2:/.test(tsProblem + tsRuntime) ? 'PASS' : 'FAIL',
+      `${tsRuntime} | ${tsProblem.slice(0, 180)}`,
+    );
+
+    await page.locator('.script-playground').focus();
+    await page.keyboard.press('Tab');
+    const trapped = await page.evaluate(() => {
+      const dialog = document.querySelector('.script-playground');
+      return Boolean(dialog && dialog.contains(document.activeElement));
+    });
+    for (let i = 0; i < 25; i += 1) await page.keyboard.press('Tab');
+    const stillTrapped = await page.evaluate(() => {
+      const dialog = document.querySelector('.script-playground');
+      return Boolean(dialog && dialog.contains(document.activeElement));
+    });
+    record('focus-trap', trapped && stillTrapped ? 'PASS' : 'FAIL', `initial ${trapped}, after cycle ${stillTrapped}`);
+
     await page.getByRole('button', { name: 'Close Script Playground' }).click();
 
     await page.getByRole('button', { name: 'New note' }).click();
     const noteVisible = await page.locator('.text-note').count();
     record('board-note-smoke', noteVisible > 0 ? 'PASS' : 'FAIL', `text notes ${noteVisible}`);
 
-    const remote = requests.filter((url) => !url.startsWith('http://127.0.0.1:4180/') && !url.startsWith('blob:') && !url.startsWith('data:'));
+    const note = page.locator('.text-note').first();
+    await note.dblclick();
+    await page.keyboard.type('regression-note');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Meta+Z');
+    const afterUndo = await page.locator('.text-note').innerText();
+    await page.keyboard.press('Meta+K');
+    const searchOpen = await page.getByRole('dialog').count();
+    await page.keyboard.press('Escape');
+    record('canvas-undo-search', !afterUndo.includes('regression-note') && searchOpen > 0 ? 'PASS' : 'FAIL', `undo text ${afterUndo.slice(0, 40)}, search dialogs ${searchOpen}`);
+
+    const remote = localOnly(requests);
     record('no-remote-network', remote.length === 0 ? 'PASS' : 'FAIL', remote.slice(0, 8).join(' ') || 'only local app requests');
     const wasm = requests.find((url) => url.includes('quickjs-capped') && url.endsWith('.wasm'));
     record('wasm-request', wasm ? 'PASS' : 'FAIL', wasm ?? 'hashed runtime wasm was not requested');
 
     await context.close();
 
+    const reader = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' });
+    const writerPage = await reader.newPage();
+    await writerPage.goto(baseUrl, { waitUntil: 'networkidle' });
+    const readerPage = await reader.newPage();
+    await readerPage.goto(baseUrl, { waitUntil: 'networkidle' });
+    await readerPage.waitForFunction(() => /another tab|Reload before editing|read-only/i.test(document.body.innerText), undefined, { timeout: 8_000 }).catch(() => undefined);
+    const readOnlyBanner = await readerPage.locator('body').innerText();
+    await openPlayground(readerPage);
+    const playgroundNotice = (await readerPage.locator('.script-notice').textContent().catch(() => '')) ?? '';
+    const runDisabled = await readerPage.getByRole('button', { name: 'Run' }).isDisabled();
+    const editorReadonly = await readerPage.locator('.script-editor .cm-content').getAttribute('contenteditable');
+    record(
+      'readonly-tab',
+      (/another tab|read-only|Reload before editing/i.test(readOnlyBanner) || /read-only/i.test(playgroundNotice)) && runDisabled && editorReadonly === 'false' ? 'PASS' : 'FAIL',
+      `notice ${playgroundNotice.slice(0, 80)}, run disabled ${runDisabled}, editable ${editorReadonly}`,
+    );
+    await reader.close();
+
     const offline = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' });
     const offlinePage = await offline.newPage();
+    const offlineRequests: string[] = [];
+    offline.on('request', (request) => offlineRequests.push(request.url()));
     await offlinePage.goto(baseUrl, { waitUntil: 'networkidle' });
     await offlinePage.waitForFunction(async () => {
       const ready = await navigator.serviceWorker?.ready;
       return Boolean(ready?.active);
     });
     await offlinePage.waitForTimeout(1500);
+    const cached = await cacheInventory(offlinePage);
+    const needed = ['compiler.worker', 'runtime.worker', 'quickjs-capped', 'ScriptPlayground'];
+    const missing = needed.filter((item) => !cached.some((url) => url.includes(item)));
+    record('offline-cache-inventory', missing.length === 0 ? 'PASS' : 'FAIL', missing.length ? `missing ${missing.join(',')}` : `${cached.length} cached urls`);
     await offline.setOffline(true);
+    const offlineBefore = offlineRequests.length;
     await offlinePage.reload({ waitUntil: 'domcontentloaded' });
     await openPlayground(offlinePage);
     await offlinePage.getByRole('button', { name: 'JavaScript' }).click();
     await setEditor(offlinePage, '1 + 2');
-    await runAndWait(offlinePage);
+    const offlineJsStatus = await runAndWait(offlinePage);
     await offlinePage.getByRole('tab', { name: 'Result' }).click();
     const offlineJs = await outputText(offlinePage);
-    record('offline-js', offlineJs.includes('3') ? 'PASS' : 'FAIL', offlineJs.replace(/\s+/g, ' ').slice(0, 180));
+    record('offline-js', offlineJsStatus.startsWith('Completed') && offlineJs === '3' ? 'PASS' : 'FAIL', `${offlineJsStatus} | ${offlineJs}`);
     await offlinePage.getByRole('button', { name: 'TypeScript' }).click();
     await setEditor(offlinePage, 'const n: number = 7; n');
-    await runAndWait(offlinePage);
+    const offlineTsStatus = await runAndWait(offlinePage);
+    await offlinePage.getByRole('tab', { name: 'Result' }).click();
     const offlineTs = await outputText(offlinePage);
-    record('offline-ts', offlineTs.includes('7') ? 'PASS' : 'FAIL', offlineTs.replace(/\s+/g, ' ').slice(0, 180));
+    record('offline-ts', offlineTsStatus.startsWith('Completed') && offlineTs === '7' ? 'PASS' : 'FAIL', `${offlineTsStatus} | ${offlineTs}`);
+    const offlineRemote = localOnly(offlineRequests.slice(offlineBefore));
+    record('offline-network', offlineRemote.length === 0 ? 'PASS' : 'FAIL', offlineRemote.slice(0, 8).join(' ') || `offline requests ${offlineRequests.length - offlineBefore}, all local or cache`);
     await offlinePage.screenshot({ path: resolve(evidence, 'playground-offline.png'), fullPage: true });
     await offline.close();
 
@@ -208,13 +328,19 @@ async function main() {
     await repeatPage.getByRole('button', { name: 'JavaScript' }).click();
     await setEditor(repeatPage, '1 + 2');
     let repeatOk = 0;
+    const seen = new Set<string>();
     const repeatStarted = Date.now();
     for (let i = 0; i < 100; i += 1) {
-      await runAndWait(repeatPage);
+      const status = await runAndWait(repeatPage);
       await repeatPage.getByRole('tab', { name: 'Result' }).click();
-      if ((await outputText(repeatPage)).includes('3')) repeatOk += 1;
+      const value = await outputText(repeatPage);
+      const generation = await repeatPage.locator('.script-status').getAttribute('data-generation');
+      if (status.startsWith('Completed') && value === '3' && generation && !seen.has(generation)) {
+        repeatOk += 1;
+        seen.add(generation);
+      }
     }
-    record('repeat-runs', repeatOk === 100 ? 'PASS' : 'FAIL', `${repeatOk}/100 runs returned 3`, Date.now() - repeatStarted);
+    record('repeat-runs', repeatOk === 100 && seen.size === 100 ? 'PASS' : 'FAIL', `${repeatOk}/100 fresh completions returned 3`, Date.now() - repeatStarted);
     await repeats.close();
 
     const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark' });
@@ -237,9 +363,9 @@ async function main() {
     await lightPage.screenshot({ path: resolve(evidence, 'playground-light.png'), fullPage: true });
     await light.close();
 
-    const missing = expectedIds.filter((id) => !results.some((item) => item.id === id));
-    if (missing.length) {
-      record('expected-ids', 'FAIL', `missing ${missing.join(',')}`);
+    const missingIds = expectedIds.filter((id) => !results.some((item) => item.id === id));
+    if (missingIds.length) {
+      record('expected-ids', 'FAIL', `missing ${missingIds.join(',')}`);
     }
     const failed = results.filter((item) => item.status === 'FAIL');
     writeFileSync(resolve(evidence, 'browser-results.json'), JSON.stringify({

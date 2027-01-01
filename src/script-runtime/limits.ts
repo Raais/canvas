@@ -24,6 +24,9 @@ export const LIMITS = {
   diagnosticCount: 50,
   diagnosticChars: 2_000,
   promiseJobs: 10_000,
+  consoleArgs: 32,
+  bigintBytes: 4_096,
+  draftBytes: 5 * 1024 * 1024,
 } as const;
 
 export const ENGINE_LABEL = 'quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0 capped';

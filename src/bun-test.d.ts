@@ -8,9 +8,12 @@ type Expectation = {
   toBe(expected: unknown): void;
   toEqual(expected: unknown): void;
   toBeNull(): void;
+  toBeUndefined(): void;
   toHaveLength(length: number): void;
   toBeGreaterThan(value: number): void;
+  toBeGreaterThanOrEqual(value: number): void;
   toBeLessThanOrEqual(value: number): void;
   toContain(value: unknown): void;
+  toThrow(expected?: unknown): void;
   not: Expectation;
 };

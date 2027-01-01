@@ -133,4 +133,23 @@ describe('R1 controller races', () => {
     expect(controller.state.status).toBe('cancelled');
     expect(compilers[0]!.terminated).toBe(true);
   });
+
+  test('does not start a compiler worker if Stop runs during the compiling publish', () => {
+    const compilers: FakeWorker[] = [];
+    const controller = new RuntimeController({
+      createRuntimeWorker: () => new FakeWorker(),
+      createCompilerWorker: () => {
+        const worker = new FakeWorker();
+        compilers.push(worker);
+        return worker;
+      },
+    });
+    controller.subscribe((state) => {
+      if (state.status === 'compiling') controller.stop();
+    });
+    controller.run({ language: 'javascript', source: '1', inputText: '' });
+    expect(controller.state.status).toBe('cancelled');
+    expect(compilers).toHaveLength(0);
+  });
 });
+

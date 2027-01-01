@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { clipToLimits, utf8Bytes } from './utf8';
+import { clipToLimits, jsonStringUtf8Bytes, utf8Bytes } from './utf8';
 import { LIMITS } from './limits';
 
 describe('utf8 clipping', () => {
@@ -16,6 +16,14 @@ describe('utf8 clipping', () => {
     expect(clipped.length).toBeLessThanOrEqual(LIMITS.errorChars);
     expect(utf8Bytes(clipped)).toBeLessThanOrEqual(LIMITS.errorBytes);
     expect(clipped.endsWith('…')).toBe(true);
+  });
+
+  test('counts JSON escaping for quotes, controls, and lone surrogates', () => {
+    expect(jsonStringUtf8Bytes('"')).toBe(utf8Bytes(JSON.stringify('"')));
+    expect(jsonStringUtf8Bytes('\n')).toBe(utf8Bytes(JSON.stringify('\n')));
+    expect(jsonStringUtf8Bytes('\u0001')).toBe(utf8Bytes(JSON.stringify('\u0001')));
+    expect(jsonStringUtf8Bytes('\uD800')).toBe(utf8Bytes(JSON.stringify('\uD800')));
+    expect(jsonStringUtf8Bytes('😀')).toBe(utf8Bytes(JSON.stringify('😀')));
   });
 
   test('clips emoji without exceeding the byte budget', () => {

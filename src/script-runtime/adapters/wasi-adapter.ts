@@ -87,23 +87,41 @@ export async function runWasi(options: RunOptions): Promise<AdapterResult> {
       const levelHandle = args[0];
       const levelText = levelHandle ? readBoundedStringOrNull(levelHandle, 16, 16) : null;
       const safeLevel = levelText === 'info' || levelText === 'warn' || levelText === 'error' ? levelText : 'log';
-      const parts: string[] = [];
-      for (let i = 1; i < args.length; i += 1) {
-        const arg = args[i];
-        if (!arg) continue;
-        parts.push(formatConsoleArg(arg));
-      }
-      const text = clipToLimits(parts.join(' '), LIMITS.inspectStringChars, LIMITS.consoleBytes);
       const remaining = LIMITS.consoleBytes - consoleBytes;
+      if (remaining <= 0) {
+        consoleTruncated = true;
+        return activeVm.undefined;
+      }
+      const userCount = Math.max(0, args.length - 1);
+      if (userCount > LIMITS.consoleArgs) consoleTruncated = true;
+      const parts: string[] = [];
+      let usedChars = 0;
+      let usedBytes = 0;
+      const argLimit = Math.min(userCount, LIMITS.consoleArgs);
+      for (let i = 0; i < argLimit; i += 1) {
+        const arg = args[i + 1];
+        if (!arg) continue;
+        const separator = parts.length > 0 ? 1 : 0;
+        const remainChars = LIMITS.inspectStringChars - usedChars - separator;
+        const remainBytes = remaining - usedBytes - separator;
+        if (remainChars <= 0 || remainBytes <= 0) {
+          consoleTruncated = true;
+          break;
+        }
+        const piece = formatConsoleArg(arg, remainChars, remainBytes);
+        if (piece.endsWith('…') || piece === 'string exceeds preview limit' || piece === 'bigint exceeds preview limit') {
+          consoleTruncated = true;
+        }
+        parts.push(piece);
+        usedChars += separator + piece.length;
+        usedBytes += separator + utf8Bytes(piece);
+      }
+      const joined = parts.join(' ');
+      const text = clipToLimits(joined, LIMITS.inspectStringChars, remaining);
+      if (text !== joined) consoleTruncated = true;
       const bytes = utf8Bytes(text);
       if (bytes > remaining) {
         consoleTruncated = true;
-        if (remaining <= 0) return activeVm.undefined;
-        const clipped = clipToLimits(text, LIMITS.inspectStringChars, remaining);
-        if (utf8Bytes(clipped) <= remaining) {
-          logs.push({ level: safeLevel, text: clipped });
-          consoleBytes += utf8Bytes(clipped);
-        }
         return activeVm.undefined;
       }
       logs.push({ level: safeLevel, text });

@@ -261,7 +261,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
   const [playgroundOpen, setPlaygroundOpen] = useState(false);
   const playgroundRunningRef = useRef(false);
   const playgroundOpenRef = useRef(false);
-  const playgroundFlushRef = useRef<(() => void) | null>(null);
+  const playgroundFlushRef = useRef<(() => boolean) | null>(null);
   const playgroundReturn = useRef<HTMLElement | null>(null);
   playgroundOpenRef.current = playgroundOpen;
   const [usage, setUsage] = useState<LogicalUsage | null>(null);
@@ -544,7 +544,9 @@ function BoardSurface({ session }: { session: SessionProps }) {
         expectationMatches,
       });
     };
-    playgroundFlushRef.current?.();
+    if (playgroundOpenRef.current && playgroundFlushRef.current && playgroundFlushRef.current() === false) {
+      return { ok: false as const, message: 'The Script Playground draft could not be saved. Copy the source before updating.' };
+    }
     let decision = input();
     if (decision.action === 'flush' && !blockedRef.current) {
       current.saveNow();

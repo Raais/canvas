@@ -73,7 +73,7 @@ scope.onmessage = async (event: MessageEvent<unknown>) => {
     const adapterResult = await runWasi({
       source: request.source,
       inputJson: input.json,
-      timeoutMs: request.timeoutMs,
+      timeoutMs: LIMITS.executionMs,
       wasmBytes: await loadWasm(),
     });
     if (adapterResult.ok) {

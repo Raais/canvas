@@ -1,4 +1,6 @@
+import { LIMITS } from './limits';
 import type { ConsoleEntry, EncodedValue } from './protocol';
+import { clipToLimits } from './utf8';
 
 export function resultIsCompleteJson(value: EncodedValue): boolean {
   if (value.truncated) return false;
@@ -62,8 +64,13 @@ export function formatEncodedPreview(value: EncodedValue): string {
       return value.value ? 'true' : 'false';
     case 'number':
       return value.text ?? String(value.value);
-    case 'string':
-      return JSON.stringify(value.value);
+    case 'string': {
+      const text = typeof value.value === 'string' ? value.value : '';
+      if (text.length > LIMITS.inspectStringChars) {
+        return `${JSON.stringify(clipToLimits(text, LIMITS.inspectStringChars, LIMITS.inspectStringChars * 3))}…`;
+      }
+      return JSON.stringify(text);
+    }
     case 'bigint':
       return `${value.text}n`;
     case 'cycle':
