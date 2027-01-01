@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core';
 
@@ -33,6 +33,10 @@ const expectedIds = [
   'focus-trap',
   'readonly-tab',
   'canvas-undo-search',
+  'stale-result-edit',
+  'pwa-update-open',
+  'pwa-update-running',
+  'writer-lock-loss',
 ];
 
 function record(id: string, status: CaseResult['status'], detail: string, ms?: number) {
@@ -221,6 +225,32 @@ async function main() {
     );
 
     await page.getByRole('button', { name: 'TypeScript' }).click();
+    await setEditor(page, '1');
+    const staleRun = await runAndWait(page);
+    await page.getByRole('tab', { name: 'Result' }).click();
+    const staleBefore = await outputText(page);
+    await setEditor(page, '2');
+    await page.waitForFunction(() => {
+      const button = [...document.querySelectorAll('button')].find((item) => item.textContent?.includes('Copy emitted JS'));
+      return Boolean(button && !(button as HTMLButtonElement).disabled);
+    }, undefined, { timeout: 15_000 });
+    await page.getByRole('tab', { name: 'Result' }).click();
+    const staleAfter = await outputText(page);
+    const staleStatus = (await page.locator('.script-status').textContent()) ?? '';
+    const copyDisabled = await page.getByRole('button', { name: 'Copy result' }).isDisabled();
+    let staleCopied = '';
+    if (!copyDisabled) {
+      await page.getByRole('button', { name: 'Copy result' }).click();
+      staleCopied = await page.evaluate(() => navigator.clipboard.readText());
+    }
+    record(
+      'stale-result-edit',
+      staleRun.startsWith('Completed') && staleBefore === '1' && staleAfter.includes('Run the script to see a result.') && staleStatus === 'Idle' && copyDisabled && staleCopied !== '1'
+        ? 'PASS'
+        : 'FAIL',
+      `${staleRun} | before ${staleBefore} | after ${staleAfter} | ${staleStatus} | copy disabled ${copyDisabled} | copied ${staleCopied.slice(0, 20)}`,
+    );
+
     await setEditor(page, 'const n: number = 1;\nthrow new Error("ts-boom");');
     const tsRuntime = await runAndWait(page);
     await page.getByRole('tab', { name: 'Problems' }).click();
@@ -362,6 +392,86 @@ async function main() {
     await openPlayground(lightPage);
     await lightPage.screenshot({ path: resolve(evidence, 'playground-light.png'), fullPage: true });
     await light.close();
+
+    const pwa = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' });
+    const pwaPage = await pwa.newPage();
+    await pwaPage.goto(baseUrl, { waitUntil: 'networkidle' });
+    await pwaPage.waitForFunction(async () => {
+      const ready = await navigator.serviceWorker?.ready;
+      return Boolean(ready?.active);
+    });
+    const swPath = resolve(dist, 'sw.js');
+    const originalSw = readFileSync(swPath, 'utf8');
+    try {
+      writeFileSync(swPath, `${originalSw}\n/* r1.2-update ${Date.now()} */\n`);
+      await pwaPage.evaluate(async () => {
+        const registration = await navigator.serviceWorker.getRegistration();
+        await registration?.update();
+      });
+      await pwaPage.getByRole('status', { name: 'Update available' }).waitFor({ timeout: 20_000 });
+      await openPlayground(pwaPage);
+      await pwaPage.getByRole('button', { name: 'JavaScript' }).click();
+      await setEditor(pwaPage, '"pwa-draft-open"');
+      await pwaPage.getByRole('button', { name: 'Update now' }).click();
+      await pwaPage.waitForFunction(() => /Close Script Playground before updating/.test(document.body.innerText), undefined, { timeout: 5_000 });
+      const openDraft = (await pwaPage.locator('.script-editor .cm-content').innerText()).trim();
+      const openBlocked = await pwaPage.locator('body').innerText();
+      record(
+        'pwa-update-open',
+        openDraft.includes('pwa-draft-open') && /Close Script Playground before updating/.test(openBlocked) ? 'PASS' : 'FAIL',
+        `draft ${openDraft.slice(0, 80)} | ${/Close Script Playground before updating/.test(openBlocked) ? 'blocked' : 'not blocked'}`,
+      );
+
+      await setEditor(pwaPage, 'while (true) {}');
+      await pwaPage.getByRole('button', { name: 'Run' }).click();
+      await pwaPage.getByRole('button', { name: 'Stop' }).waitFor();
+      await Bun.sleep(200);
+      await pwaPage.getByRole('button', { name: 'Update now' }).click();
+      await pwaPage.waitForFunction(() => /Stop the Script Playground run before updating/.test(document.body.innerText), undefined, { timeout: 5_000 });
+      const runningStatus = (await pwaPage.locator('.script-status').textContent()) ?? '';
+      await pwaPage.getByRole('button', { name: 'Stop' }).click();
+      await pwaPage.waitForFunction(() => (document.querySelector('.script-status')?.textContent ?? '') === 'Stopped');
+      const runningDraft = (await pwaPage.locator('.script-editor .cm-content').innerText()).trim();
+      record(
+        'pwa-update-running',
+        /Stop the Script Playground run before updating/.test(await pwaPage.locator('body').innerText()) && runningDraft.includes('while (true)') && (runningStatus.startsWith('Runn') || runningStatus.startsWith('Compil'))
+          ? 'PASS'
+          : 'FAIL',
+        `status ${runningStatus} | draft ${runningDraft.slice(0, 80)}`,
+      );
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      if (!results.some((item) => item.id === 'pwa-update-open')) record('pwa-update-open', 'FAIL', detail);
+      if (!results.some((item) => item.id === 'pwa-update-running')) record('pwa-update-running', 'FAIL', detail);
+    } finally {
+      writeFileSync(swPath, originalSw);
+      await pwa.close();
+    }
+
+    const lock = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' });
+    const lockPage = await lock.newPage();
+    await lockPage.goto(baseUrl, { waitUntil: 'networkidle' });
+    await lockPage.getByRole('button', { name: 'Project' }).waitFor();
+    await openPlayground(lockPage);
+    await lockPage.getByRole('button', { name: 'JavaScript' }).click();
+    await setEditor(lockPage, '"lock-loss-draft"');
+    await lockPage.evaluate(() => {
+      const channel = new BroadcastChannel('canvas-board');
+      channel.postMessage({ type: 'saved', tabId: 'foreign-lock-loss', boardId: 'foreign-board', revision: 424242 });
+      channel.close();
+    });
+    await lockPage.waitForFunction(() => /read-only|Another tab saved/i.test(document.body.innerText), undefined, { timeout: 8_000 });
+    const lockSource = (await lockPage.locator('.script-editor .cm-content').innerText()).trim();
+    const stored = await lockPage.evaluate(() => localStorage.getItem('raais-canvas-script-playground-v1') ?? '');
+    await lockPage.reload({ waitUntil: 'networkidle' });
+    await openPlayground(lockPage);
+    const restoredLock = (await lockPage.locator('.script-editor .cm-content').innerText()).trim();
+    record(
+      'writer-lock-loss',
+      lockSource.includes('lock-loss-draft') && stored.includes('lock-loss-draft') && restoredLock.includes('lock-loss-draft') ? 'PASS' : 'FAIL',
+      `live ${lockSource.slice(0, 60)} | stored ${stored.includes('lock-loss-draft')} | restored ${restoredLock.slice(0, 60)}`,
+    );
+    await lock.close();
 
     const missingIds = expectedIds.filter((id) => !results.some((item) => item.id === id));
     if (missingIds.length) {

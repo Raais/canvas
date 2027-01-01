@@ -151,5 +151,104 @@ describe('R1 controller races', () => {
     expect(controller.state.status).toBe('cancelled');
     expect(compilers).toHaveLength(0);
   });
+
+  test('does not return to running if Stop happens while a successful compile is published', () => {
+    const compilers: FakeWorker[] = [];
+    const runtimes: FakeWorker[] = [];
+    const controller = new RuntimeController({
+      createRuntimeWorker: () => {
+        const worker = new FakeWorker();
+        runtimes.push(worker);
+        return worker;
+      },
+      createCompilerWorker: () => {
+        const worker = new FakeWorker();
+        compilers.push(worker);
+        return worker;
+      },
+    });
+    controller.subscribe((state) => {
+      if (state.compiled?.ok) controller.stop();
+    });
+    const started = controller.run({ language: 'javascript', source: '1', inputText: '' });
+    expect(started.ok).toBe(true);
+    compilers[0]!.emit(compiled(started.ok ? started.jobId : 'x', started.ok ? started.generation : 1));
+    expect(controller.state.status).toBe('cancelled');
+    expect(runtimes).toHaveLength(0);
+    expect(controller.resultFor(started.ok ? started.jobId : 'x', started.ok ? started.generation : 1)?.kind).toBe('cancelled');
+  });
+
+  test('records the first job completion when a subscriber starts another run during compiling', () => {
+    const controller = new RuntimeController({
+      createRuntimeWorker: () => new FakeWorker(),
+      createCompilerWorker: () => new FakeWorker(),
+    });
+    let nested = false;
+    controller.subscribe((state) => {
+      if (state.status === 'compiling' && !nested) {
+        nested = true;
+        controller.run({ language: 'javascript', source: '2', inputText: '' });
+      }
+    });
+    const first = controller.run({ language: 'javascript', source: '1', inputText: '' });
+    expect(first.ok).toBe(true);
+    expect(controller.resultFor(first.ok ? first.jobId : 'x', first.ok ? first.generation : 1)?.kind).toBe('cancelled');
+    expect(controller.state.generation).toBe(2);
+  });
+
+  test('does not republish an obsolete result after the editor is invalidated', () => {
+    const compilers: FakeWorker[] = [];
+    const runtimes: FakeWorker[] = [];
+    const diagnosers: FakeWorker[] = [];
+    let compiles = 0;
+    const controller = new RuntimeController({
+      createRuntimeWorker: () => {
+        const worker = new FakeWorker();
+        runtimes.push(worker);
+        return worker;
+      },
+      createCompilerWorker: () => {
+        const worker = new FakeWorker();
+        compiles += 1;
+        if (compiles === 1) compilers.push(worker);
+        else diagnosers.push(worker);
+        return worker;
+      },
+    });
+    const started = controller.run({ language: 'typescript', source: '1', inputText: '' });
+    expect(started.ok).toBe(true);
+    compilers[0]!.emit(compiled(started.ok ? started.jobId : 'x', started.ok ? started.generation : 1));
+    runtimes[0]!.emit(success(started.ok ? started.jobId : 'x', started.ok ? started.generation : 1, 1));
+    expect(controller.state.status).toBe('succeeded');
+    expect(controller.state.result?.kind).toBe('success');
+    controller.invalidateEditor();
+    expect(controller.state.result).toBeNull();
+    expect(controller.state.status).toBe('idle');
+    controller.diagnose('2', 'typescript');
+    const posted = diagnosers[0]!.posted[0] as { jobId: string; generation: number };
+    diagnosers[0]!.emit(compiled(posted.jobId, posted.generation, '2'));
+    expect(controller.state.diagnostics?.ok).toBe(true);
+    expect(controller.state.result).toBeNull();
+    expect(controller.state.status).toBe('idle');
+  });
+
+  test('ignores a late diagnostic from a previous source revision', () => {
+    const diagnosers: FakeWorker[] = [];
+    const controller = new RuntimeController({
+      createRuntimeWorker: () => new FakeWorker(),
+      createCompilerWorker: () => {
+        const worker = new FakeWorker();
+        diagnosers.push(worker);
+        return worker;
+      },
+    });
+    controller.diagnose('1', 'typescript');
+    const stale = diagnosers[0]!;
+    const posted = stale.posted[0] as { jobId: string; generation: number };
+    controller.invalidateEditor();
+    stale.emit(compiled(posted.jobId, posted.generation, '1'));
+    expect(controller.state.diagnostics).toBeNull();
+    expect(controller.state.result).toBeNull();
+  });
 });
 

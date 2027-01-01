@@ -16,6 +16,7 @@ export type ScriptRunResult = RunResult;
 export interface ScriptRunner {
   run(job: ScriptJob): Promise<ScriptRunResult>;
   stop(): void;
+  invalidate(): void;
   dispose(): void;
   diagnose(source: string, language: ScriptLanguage): void;
   subscribe(listener: (state: ControllerState) => void): () => void;
@@ -67,38 +68,40 @@ export function createScriptRunner(options: ScriptRunnerOptions = {}): ScriptRun
     stop() {
       controller.stop();
     },
+    invalidate() {
+      controller.invalidateEditor();
+    },
     dispose() {
       controller.dispose();
     },
     run(job) {
       return new Promise((resolve) => {
         let settled = false;
-        let started: { ok: true; jobId: string; generation: number } | { ok: false; message: string } | null = null;
+        let identity: { jobId: string; generation: number } | null = null;
         const settle = (result: RunResult) => {
           if (settled) return;
           settled = true;
           unsubscribe();
           resolve(result);
         };
-        const unsubscribe = controller.subscribe((state) => {
-          if (!started || !started.ok) return;
-          if (state.jobId !== started.jobId || state.generation !== started.generation) return;
+        const consider = (state: ControllerState) => {
+          if (!identity) return;
+          const owned = controller.resultFor(identity.jobId, identity.generation);
+          if (owned) {
+            settle(owned);
+            return;
+          }
+          if (state.jobId !== identity.jobId || state.generation !== identity.generation) return;
           if (isTerminal(state.status) && state.result) settle(state.result);
-        });
-        started = controller.run(job);
+        };
+        const unsubscribe = controller.subscribe(consider);
+        const started = controller.run(job);
         if (!started.ok) {
           settle(invalidResult(started.message));
           return;
         }
-        const state = controller.state;
-        if (
-          state.jobId === started.jobId
-          && state.generation === started.generation
-          && isTerminal(state.status)
-          && state.result
-        ) {
-          settle(state.result);
-        }
+        identity = started;
+        consider(controller.state);
       });
     },
   };

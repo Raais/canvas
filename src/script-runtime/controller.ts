@@ -52,6 +52,11 @@ export class RuntimeController {
   private diagnoseWorker: WorkerLike | null = null;
   private generation = 0;
   private diagnoseGeneration = 0;
+  private editorRevision = 0;
+  private resultRevision = 0;
+  private diagnoseSource: string | null = null;
+  private diagnoseLanguage: Language | null = null;
+  private completions = new Map<string, RunResult>();
   private active: ActiveJob | null = null;
   private watchdog: ReturnType<typeof setTimeout> | null = null;
   private stopStartedAt: number | null = null;
@@ -101,6 +106,7 @@ export class RuntimeController {
       timeoutMs: LIMITS.executionMs,
     };
     this.active = job;
+    this.resultRevision = this.editorRevision;
     this.publish({
       status: 'compiling',
       generation: job.generation,
@@ -129,13 +135,17 @@ export class RuntimeController {
           compilerVersion: '',
           durationMs: 0,
         },
+        result: this.liveResult(),
       });
       return;
     }
     this.cancelDiagnose();
     this.diagnoseGeneration += 1;
     const generation = this.diagnoseGeneration;
+    const revision = this.editorRevision;
     const jobId = `diag-${generation}`;
+    this.diagnoseSource = source;
+    this.diagnoseLanguage = language;
     let worker: WorkerLike;
     try {
       worker = this.options.createCompilerWorker();
@@ -152,8 +162,11 @@ export class RuntimeController {
       clearTimeout(timer);
       const data = 'data' in event ? event.data : undefined;
       this.cancelDiagnose();
+      if (this.active) return;
+      if (revision !== this.editorRevision) return;
+      if (this.diagnoseSource !== source || this.diagnoseLanguage !== language) return;
       if (!validateCompileResult(data) || data.jobId !== jobId || data.generation !== generation) return;
-      this.publish({ diagnostics: data });
+      this.publish({ diagnostics: data, result: this.liveResult() });
     });
     worker.addEventListener('error', () => {
       if (this.diagnoseWorker !== worker) return;
@@ -177,6 +190,26 @@ export class RuntimeController {
     this.stopStartedAt = this.now();
     this.cancelDiagnose();
     if (this.active) this.invalidateActive('cancelled', 'stopped by user');
+  }
+
+  invalidateEditor(): void {
+    this.editorRevision += 1;
+    this.cancelDiagnose();
+    this.diagnoseGeneration += 1;
+    this.diagnoseSource = null;
+    this.diagnoseLanguage = null;
+    if (this.active) this.invalidateActive('cancelled', 'source changed');
+    if (this.active) return;
+    this.resultRevision = this.editorRevision;
+    this.publish({
+      status: 'idle',
+      result: null,
+      compiled: null,
+    });
+  }
+
+  resultFor(jobId: string, generation: number): RunResult | null {
+    return this.completions.get(this.completionKey(jobId, generation)) ?? null;
   }
 
   dispose(): void {
@@ -223,12 +256,14 @@ export class RuntimeController {
       this.clearWatchdog();
       this.terminateCompiler();
       this.publish({ compiled: data, diagnostics: data });
+      if (!this.isCurrent(job)) return;
       if (!data.ok) {
         this.finishFailure(job, data.kind === 'syntax-error' ? 'syntax-error' : data.kind === 'timeout' ? 'timeout' : 'compile-error', data.message);
         return;
       }
       this.publish({ status: 'running' });
-      if (this.isCurrent(job)) this.execute(job, data.js, data.sourceMap);
+      if (!this.isCurrent(job)) return;
+      this.execute(job, data.js, data.sourceMap);
     });
     worker.addEventListener('error', (event) => {
       if (!this.isCurrent(job) || this.compilerWorker !== worker) return;
@@ -302,6 +337,8 @@ export class RuntimeController {
       this.terminateRuntime();
       const result = mapFailureLocation(data, sourceMap, job.language);
       this.active = null;
+      this.recordCompletion(result);
+      this.resultRevision = this.editorRevision;
       this.publish({
         status: result.kind === 'success' ? 'succeeded' : result.kind === 'cancelled' ? 'cancelled' : 'failed',
         result,
@@ -351,50 +388,72 @@ export class RuntimeController {
     if (!job) return;
     const latency = this.stopStartedAt === null ? null : this.now() - this.stopStartedAt;
     this.stopStartedAt = null;
+    const result: RunResult = {
+      type: 'result',
+      jobId: job.jobId,
+      generation: job.generation,
+      kind,
+      engineLabel: ENGINE_LABEL,
+      message: clipToLimits(message, LIMITS.errorChars, LIMITS.errorBytes),
+      line: null,
+      column: null,
+      locationKind: 'unavailable',
+      console: [],
+      consoleTruncated: false,
+      durationMs: 0,
+    };
+    this.recordCompletion(result);
+    this.resultRevision = this.editorRevision;
     this.publish({
       status: kind === 'cancelled' ? 'cancelled' : 'failed',
       lastStopLatencyMs: latency,
-      result: {
-        type: 'result',
-        jobId: job.jobId,
-        generation: job.generation,
-        kind,
-        engineLabel: ENGINE_LABEL,
-        message: clipToLimits(message, LIMITS.errorChars, LIMITS.errorBytes),
-        line: null,
-        column: null,
-        locationKind: 'unavailable',
-        console: [],
-        consoleTruncated: false,
-        durationMs: 0,
-      },
+      result,
     });
   }
 
   private finishFailure(job: ActiveJob, kind: Exclude<RunResult['kind'], 'success'>, message: string): void {
     if (!this.isCurrent(job)) return;
     this.active = null;
+    const result: RunResult = {
+      type: 'result',
+      jobId: job.jobId,
+      generation: job.generation,
+      kind,
+      engineLabel: ENGINE_LABEL,
+      message: clipToLimits(message, LIMITS.errorChars, LIMITS.errorBytes),
+      line: null,
+      column: null,
+      locationKind: 'unavailable',
+      console: [],
+      consoleTruncated: false,
+      durationMs: 0,
+    };
+    this.recordCompletion(result);
+    this.resultRevision = this.editorRevision;
     this.publish({
       status: 'failed',
-      result: {
-        type: 'result',
-        jobId: job.jobId,
-        generation: job.generation,
-        kind,
-        engineLabel: ENGINE_LABEL,
-        message: clipToLimits(message, LIMITS.errorChars, LIMITS.errorBytes),
-        line: null,
-        column: null,
-        locationKind: 'unavailable',
-        console: [],
-        consoleTruncated: false,
-        durationMs: 0,
-      },
+      result,
     });
   }
 
   private isCurrent(job: ActiveJob): boolean {
     return this.active?.jobId === job.jobId && this.active.generation === job.generation;
+  }
+
+  private completionKey(jobId: string, generation: number): string {
+    return `${generation}:${jobId}`;
+  }
+
+  private recordCompletion(result: RunResult): void {
+    this.completions.set(this.completionKey(result.jobId, result.generation), result);
+    if (this.completions.size > 32) {
+      const oldest = this.completions.keys().next().value;
+      if (oldest) this.completions.delete(oldest);
+    }
+  }
+
+  private liveResult(): RunResult | null {
+    return this.resultRevision === this.editorRevision ? this.state.result : null;
   }
 
   private armWatchdog(ms: number, fire: () => void): void {

@@ -203,6 +203,28 @@ describe('production QuickJS adapter under Bun', () => {
     expect(recovered.ok).toBe(true);
   });
 
+  test('formats large console objects against the console preview budget', async () => {
+    const result = await runWasi({
+      source: 'console.log(Array.from({ length: 40 }, () => "z".repeat(100000))); 7',
+      inputJson: 'null',
+      timeoutMs: 5000,
+      wasmBytes: wasmBytes(),
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value).toEqual({ tag: 'number', value: 7 });
+      expect(result.consoleTruncated).toBe(true);
+      expect((result.console[0]?.text.length ?? 0)).toBeLessThanOrEqual(LIMITS.inspectStringChars);
+    }
+    const recovered = await runWasi({
+      source: '42',
+      inputJson: 'null',
+      timeoutMs: 5000,
+      wasmBytes: wasmBytes(),
+    });
+    expect(recovered.ok).toBe(true);
+  });
+
   test('denies host APIs individually and keeps a fresh guest marker', async () => {
     const denied = [
       'window', 'document', 'fetch', 'XMLHttpRequest', 'WebSocket', 'localStorage',

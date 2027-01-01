@@ -2488,6 +2488,9 @@ function BoardSurface({ session }: { session: SessionProps }) {
     let alive = true;
     const locksAuthoritative = typeof navigator !== 'undefined' && Boolean(navigator.locks);
     const becomeReader = (text: string) => {
+      if (playgroundOpenRef.current && playgroundFlushRef.current && playgroundFlushRef.current() === false) {
+        text = `${text} The Playground draft could not be saved. Copy the source before reloading.`;
+      }
       foreignRef.current = true;
       blockedRef.current = true;
       writerRef.current = false;

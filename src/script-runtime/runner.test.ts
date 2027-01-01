@@ -120,4 +120,61 @@ describe('script runner settlement', () => {
     expect(result.kind).toBe('invalid-request');
     expect(result.jobId).toBe('invalid');
   });
+
+  test('resolves cancelled when Stop runs during a successful compile publish', async () => {
+    const compilers: FakeWorker[] = [];
+    const runtimes: FakeWorker[] = [];
+    const runner = createScriptRunner({
+      createRuntimeWorker: () => {
+        const worker = new FakeWorker();
+        runtimes.push(worker);
+        return worker;
+      },
+      createCompilerWorker: () => {
+        const worker = new FakeWorker();
+        compilers.push(worker);
+        return worker;
+      },
+    });
+    runner.subscribe((state) => {
+      if (state.compiled?.ok) runner.stop();
+    });
+    const pending = runner.run({ language: 'javascript', source: '1', inputText: '' });
+    const started = compilers[0]!.posted[0] as { jobId: string; generation: number };
+    compilers[0]!.emit(compiled(started.jobId, started.generation));
+    const result = await Promise.race([
+      pending,
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('run promise did not settle')), 250)),
+    ]);
+    expect(result.kind).toBe('cancelled');
+    expect(runner.state.status).toBe('cancelled');
+    expect(runtimes).toHaveLength(0);
+  });
+
+  test('settles the first run when a subscriber starts another run during compiling', async () => {
+    const compilers: FakeWorker[] = [];
+    const runner = createScriptRunner({
+      createRuntimeWorker: () => new FakeWorker(),
+      createCompilerWorker: () => {
+        const worker = new FakeWorker();
+        compilers.push(worker);
+        return worker;
+      },
+    });
+    let nested = false;
+    runner.subscribe((state) => {
+      if (state.status === 'compiling' && !nested) {
+        nested = true;
+        void runner.run({ language: 'javascript', source: '2', inputText: '' });
+      }
+    });
+    const first = runner.run({ language: 'javascript', source: '1', inputText: '' });
+    const result = await Promise.race([
+      first,
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('first run promise did not settle')), 250)),
+    ]);
+    expect(result.kind).toBe('cancelled');
+    expect(runner.state.generation).toBe(2);
+    expect(compilers.length).toBeGreaterThan(0);
+  });
 });

@@ -83,6 +83,7 @@ export function ScriptPlayground({
   const draftRef = useRef<PlaygroundDraft>(initial);
   const persistTimer = useRef<number | null>(null);
   const snapshotRef = useRef({ language, source, inputText });
+  const liveRef = useRef({ language, source, inputText });
   const onRunningChangeRef = useRef(onRunningChange);
   const registerFlushRef = useRef(registerFlush);
   const readOnlyRef = useRef(readOnly);
@@ -93,6 +94,7 @@ export function ScriptPlayground({
   registerFlushRef.current = registerFlush;
   readOnlyRef.current = readOnly;
   draftRef.current = { version: 1, language, source, inputText, tab };
+  liveRef.current = { language, source, inputText };
 
   const persist = useCallback(() => {
     if (readOnlyRef.current) return true;
@@ -127,15 +129,24 @@ export function ScriptPlayground({
         if (state.diagnostics.ok) setEmitted(state.diagnostics.js);
       }
       if (state.result) {
-        setResult(state.result);
-        if (state.result.kind === 'success') setStatus(`Completed in ${Math.round(state.result.durationMs)} ms`);
-        else if (state.result.kind === 'cancelled') setStatus('Stopped');
-        else setStatus(state.result.message);
-        if (state.result.kind !== 'success' && (state.result.kind === 'compile-error' || state.result.kind === 'syntax-error')) {
-          setTab('problems');
-        } else if (state.result.kind === 'success') {
-          setTab((current) => (current === 'problems' || current === 'emitted' ? 'result' : current));
+        const snapshot = snapshotRef.current;
+        const live = liveRef.current;
+        const stale = snapshot.language !== live.language || snapshot.source !== live.source || snapshot.inputText !== live.inputText;
+        if (stale) {
+          setResult(null);
+        } else {
+          setResult(state.result);
+          if (state.result.kind === 'success') setStatus(`Completed in ${Math.round(state.result.durationMs)} ms`);
+          else if (state.result.kind === 'cancelled') setStatus('Stopped');
+          else setStatus(state.result.message);
+          if (state.result.kind !== 'success' && (state.result.kind === 'compile-error' || state.result.kind === 'syntax-error')) {
+            setTab('problems');
+          } else if (state.result.kind === 'success') {
+            setTab((current) => (current === 'problems' || current === 'emitted' ? 'result' : current));
+          }
         }
+      } else if (state.status === 'idle') {
+        setResult(null);
       }
     });
     closeRef.current?.focus();
@@ -188,8 +199,7 @@ export function ScriptPlayground({
 
   const markEdited = () => {
     dirtyRef.current = true;
-    const runner = runnerRef.current;
-    if (runner && (runner.state.status === 'compiling' || runner.state.status === 'running')) runner.stop();
+    runnerRef.current?.invalidate();
     setResult(null);
     setEmitted(null);
     setStatus('Idle');

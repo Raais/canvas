@@ -7,25 +7,25 @@
       "id": "open-playground",
       "status": "PASS",
       "detail": "opened from Project menu",
-      "ms": 713
+      "ms": 1143
     },
     {
       "id": "ts-example",
       "status": "PASS",
-      "detail": "Completed in 32 ms | ▾ Array(1) 0 \"Alex\" | log Total: 2",
-      "ms": 637
+      "detail": "Completed in 36 ms | ▾ Array(1) 0 \"Alex\" | log Total: 2",
+      "ms": 934
     },
     {
       "id": "js-arith",
       "status": "PASS",
       "detail": "Completed in 16 ms | 3",
-      "ms": 410
+      "ms": 550
     },
     {
       "id": "ts-diagnostic",
       "status": "PASS",
       "detail": "Type 'string' is not assignable to type 'number'. | error line 1:7 Type 'string' is not assignable to type 'number'.",
-      "ms": 276
+      "ms": 416
     },
     {
       "id": "language-emitted-tab",
@@ -36,13 +36,13 @@
       "id": "js-import-denied",
       "status": "PASS",
       "detail": "imports and exports are not available in the guest",
-      "ms": 320
+      "ms": 159
     },
     {
       "id": "stop-loop",
       "status": "PASS",
-      "detail": "Completed in 7 ms | 42",
-      "ms": 627
+      "detail": "Completed in 22 ms | 42",
+      "ms": 776
     },
     {
       "id": "invalid-input",
@@ -58,6 +58,11 @@
       "id": "large-string-copy",
       "status": "PASS",
       "detail": "copied 20000 chars, preview \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "id": "stale-result-edit",
+      "status": "PASS",
+      "detail": "Completed in 16 ms | before 1 | after Run the script to see a result. | Idle | copy disabled true | copied "
     },
     {
       "id": "ts-runtime-location",
@@ -102,23 +107,38 @@
     {
       "id": "offline-js",
       "status": "PASS",
-      "detail": "Completed in 13 ms | 3"
+      "detail": "Completed in 34 ms | 3"
     },
     {
       "id": "offline-ts",
       "status": "PASS",
-      "detail": "Completed in 12 ms | 7"
+      "detail": "Completed in 22 ms | 7"
     },
     {
       "id": "offline-network",
       "status": "PASS",
-      "detail": "offline requests 16, all local or cache"
+      "detail": "offline requests 15, all local or cache"
     },
     {
       "id": "repeat-runs",
       "status": "PASS",
       "detail": "100/100 fresh completions returned 3",
-      "ms": 25902
+      "ms": 27506
+    },
+    {
+      "id": "pwa-update-open",
+      "status": "PASS",
+      "detail": "draft \"pwa-draft-open\" | blocked"
+    },
+    {
+      "id": "pwa-update-running",
+      "status": "PASS",
+      "detail": "status Running… | draft while (true) {}"
+    },
+    {
+      "id": "writer-lock-loss",
+      "status": "PASS",
+      "detail": "live \"lock-loss-draft\" | stored true | restored \"lock-loss-draft\""
     }
   ]
 }

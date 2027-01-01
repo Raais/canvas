@@ -9,20 +9,64 @@ type Budget = {
   bytes: number;
   truncated: boolean;
   stop: boolean;
+  maxChars: number;
+  maxBytes: number;
+  maxStringChars: number;
+  maxCopyChars: number;
+  maxEntries: number;
+  maxDepth: number;
+  maxArrayItems: number;
+  maxKeyChars: number;
 };
+
+function resultBudget(): Budget {
+  return {
+    entries: 0,
+    chars: 0,
+    bytes: 0,
+    truncated: false,
+    stop: false,
+    maxChars: LIMITS.resultChars,
+    maxBytes: LIMITS.resultBytes,
+    maxStringChars: LIMITS.resultChars,
+    maxCopyChars: LIMITS.resultChars,
+    maxEntries: LIMITS.inspectEntries,
+    maxDepth: LIMITS.inspectDepth,
+    maxArrayItems: LIMITS.inspectArrayItems,
+    maxKeyChars: LIMITS.inspectKeyChars,
+  };
+}
+
+function consoleBudget(maxChars: number, maxBytes: number): Budget {
+  return {
+    entries: 0,
+    chars: 0,
+    bytes: 0,
+    truncated: false,
+    stop: false,
+    maxChars,
+    maxBytes,
+    maxStringChars: Math.min(maxChars, LIMITS.inspectStringChars),
+    maxCopyChars: Math.min(Math.max(maxChars, LIMITS.inspectStringChars), LIMITS.resultChars),
+    maxEntries: LIMITS.inspectEntries,
+    maxDepth: LIMITS.inspectDepth,
+    maxArrayItems: LIMITS.inspectArrayItems,
+    maxKeyChars: LIMITS.inspectKeyChars,
+  };
+}
 
 const NODE_OVERHEAD_CHARS = 18;
 const NODE_OVERHEAD_BYTES = 18;
 
 function exhausted(budget: Budget): boolean {
   return budget.stop
-    || budget.entries >= LIMITS.inspectEntries
-    || budget.chars >= LIMITS.resultChars
-    || budget.bytes >= LIMITS.resultBytes;
+    || budget.entries >= budget.maxEntries
+    || budget.chars >= budget.maxChars
+    || budget.bytes >= budget.maxBytes;
 }
 
 function charge(budget: Budget, chars: number, bytes: number): boolean {
-  if (budget.chars + chars > LIMITS.resultChars || budget.bytes + bytes > LIMITS.resultBytes) {
+  if (budget.chars + chars > budget.maxChars || budget.bytes + bytes > budget.maxBytes) {
     budget.truncated = true;
     budget.stop = true;
     return false;
@@ -100,8 +144,18 @@ function boundedBigIntDecimal(handle: JSValueHandle, maxChars: number): string |
 }
 
 function encodeString(handle: JSValueHandle, budget: Budget): EncodedValue {
-  if (guestStringLength(handle) > LIMITS.resultChars) return truncated(budget, 'string exceeds result character limit');
+  const length = guestStringLength(handle);
+  if (length > budget.maxCopyChars) return truncated(budget, 'string exceeds preview limit');
   const text = handle.toString();
+  if (text.length > budget.maxStringChars) {
+    const clipped = clipToLimits(text, budget.maxStringChars, budget.maxBytes);
+    const encoded = JSON.stringify(clipped);
+    if (!charge(budget, encoded.length, utf8Bytes(encoded))) {
+      return truncated(budget, 'encoded result exceeds remaining budget');
+    }
+    budget.truncated = true;
+    return { tag: 'string', value: clipped, truncated: true };
+  }
   const encoded = JSON.stringify(text);
   if (!charge(budget, encoded.length, utf8Bytes(encoded))) {
     return truncated(budget, 'encoded result exceeds remaining budget');
@@ -151,7 +205,7 @@ export function extractValue(handle: JSValueHandle, depth: number, seen: number[
   if (handle.isArrayBuffer || handle.isDataView) return unsupported(handle.className ?? 'buffer');
   if (handle.isWeakMap || handle.isWeakSet || handle.isWeakRef) return unsupported(handle.className ?? 'weak');
   if (typedArrayName(handle.className)) return unsupported(handle.className ?? 'typed array');
-  if (depth >= LIMITS.inspectDepth) return truncated(budget, 'depth limit');
+  if (depth >= budget.maxDepth) return truncated(budget, 'depth limit');
   const identity = handle.identity;
   if (identity !== 0 && seen.includes(identity)) return { tag: 'cycle' };
   if (identity !== 0) seen.push(identity);
@@ -159,8 +213,8 @@ export function extractValue(handle: JSValueHandle, depth: number, seen: number[
   if (handle.isArray) {
     const items: EncodedValue[] = [];
     const length = readArrayLength(handle);
-    const capped = length > LIMITS.inspectArrayItems ? LIMITS.inspectArrayItems : length;
-    if (length > LIMITS.inspectArrayItems) budget.truncated = true;
+    const capped = length > budget.maxArrayItems ? budget.maxArrayItems : length;
+    if (length > budget.maxArrayItems) budget.truncated = true;
     for (let i = 0; i < capped; i += 1) {
       if (exhausted(budget)) {
         budget.truncated = true;
@@ -187,7 +241,7 @@ export function extractValue(handle: JSValueHandle, depth: number, seen: number[
       }
     }
     if (identity !== 0) seen.pop();
-    return { tag: 'array', value: items, truncated: length > LIMITS.inspectArrayItems || budget.truncated ? true : undefined };
+    return { tag: 'array', value: items, truncated: length > budget.maxArrayItems || budget.truncated ? true : undefined };
   }
 
   const className = handle.className;
@@ -203,9 +257,9 @@ export function extractValue(handle: JSValueHandle, depth: number, seen: number[
       budget.truncated = true;
       break;
     }
-    if (key.length > LIMITS.inspectKeyChars) {
+    if (key.length > budget.maxKeyChars) {
       const marker = beginNode(budget);
-      const clipped = clipToLimits(key, LIMITS.inspectKeyChars, LIMITS.inspectKeyChars);
+      const clipped = clipToLimits(key, budget.maxKeyChars, budget.maxKeyChars);
       if (!charge(budget, clipped.length, utf8Bytes(clipped))) {
         budget.truncated = true;
         break;
@@ -235,22 +289,31 @@ export function extractValue(handle: JSValueHandle, depth: number, seen: number[
   return budget.truncated ? { tag: 'object', value: out, truncated: true } : { tag: 'object', value: out };
 }
 
-export function extractResult(handle: JSValueHandle): EncodedValue {
-  const budget: Budget = { entries: 0, chars: 0, bytes: 0, truncated: false, stop: false };
+function finishExtract(handle: JSValueHandle, budget: Budget, transportChars: number, transportBytes: number): EncodedValue {
   const encoded = extractValue(handle, 0, [], budget);
   const measured = measureEncoded(encoded);
-  if (measured.chars > LIMITS.resultChars || measured.bytes > LIMITS.resultBytes) {
+  if (measured.chars > transportChars || measured.bytes > transportBytes) {
     return { tag: 'truncated', text: 'encoded result exceeds transport limit', truncated: true };
   }
   if (budget.truncated && encoded.truncated !== true && encoded.tag !== 'truncated') encoded.truncated = true;
   return encoded;
 }
 
+export function extractResult(handle: JSValueHandle): EncodedValue {
+  return finishExtract(handle, resultBudget(), LIMITS.resultChars, LIMITS.resultBytes);
+}
+
+export function extractConsolePreview(handle: JSValueHandle, maxChars: number, maxBytes: number): EncodedValue {
+  return finishExtract(handle, consoleBudget(maxChars, maxBytes), maxChars, maxBytes);
+}
+
 export function formatConsoleArg(handle: JSValueHandle, maxChars: number = LIMITS.inspectStringChars, maxBytes: number = LIMITS.consoleBytes): string {
   if (maxChars <= 0 || maxBytes <= 0) return '';
   if (handle.isString) {
     const length = guestStringLength(handle);
-    if (length > LIMITS.resultChars) return clipToLimits('string exceeds preview limit', maxChars, maxBytes);
+    if (length > Math.max(maxChars, LIMITS.inspectStringChars)) {
+      return clipToLimits('string exceeds preview limit', maxChars, maxBytes);
+    }
     return clipToLimits(handle.toString(), maxChars, maxBytes);
   }
   if (handle.isUndefined) return clipToLimits('undefined', maxChars, maxBytes);
@@ -269,8 +332,13 @@ export function formatConsoleArg(handle: JSValueHandle, maxChars: number = LIMIT
     if (text === null) return clipToLimits('bigint exceeds preview limit', maxChars, maxBytes);
     return clipToLimits(`${text}n`, maxChars, maxBytes);
   }
-  const encoded = extractResult(handle);
-  return clipToLimits(JSON.stringify(encoded), maxChars, maxBytes);
+  const encoded = extractConsolePreview(handle, maxChars, maxBytes);
+  const text = JSON.stringify(encoded);
+  const clipped = clipToLimits(text, maxChars, maxBytes);
+  if ((encoded.truncated === true || encoded.tag === 'truncated') && !clipped.endsWith('…')) {
+    return clipToLimits(`${clipped}…`, maxChars, maxBytes);
+  }
+  return clipped;
 }
 
 export function measureEncoded(value: EncodedValue): { chars: number; bytes: number } {
