@@ -1,4 +1,5 @@
 import type { ConsoleEntry, EncodedValue, ResultKind } from '../protocol';
+import { parseEncoded as parseEncodedPayload } from '../protocol';
 import type { EngineId } from '../limits';
 
 export interface AdapterSuccess {
@@ -20,6 +21,7 @@ export interface AdapterFailure {
   console: ConsoleEntry[];
   consoleTruncated: boolean;
   engineLabel: string;
+  linearMemoryBytes: number | null;
 }
 
 export type AdapterResult = AdapterSuccess | AdapterFailure;
@@ -31,21 +33,23 @@ export interface RunOptions {
   timeoutMs: number;
   wasmBytes: ArrayBuffer;
   emscriptenWasmBytes?: ArrayBuffer;
+  guestHeapBytes?: number;
 }
 
 export function parseEncoded(text: string): EncodedValue {
-  const parsed = JSON.parse(text) as EncodedValue;
-  if (!parsed || typeof parsed !== 'object' || typeof parsed.tag !== 'string') {
-    return { tag: 'unsupported', text: 'encoder returned an invalid payload' };
-  }
-  return parsed;
+  return parseEncodedPayload(text);
 }
 
 export function classifyEngineError(message: string): AdapterFailure['kind'] {
   const lower = message.toLowerCase();
   if (lower.includes('out of memory') || lower.includes('memory limit')) return 'memory-limit';
   if (lower.includes('interrupted')) return 'timeout';
-  if (lower.includes('syntaxerror') || lower.includes('unexpected')) return 'syntax-error';
+  if (
+    lower.includes('syntaxerror')
+    || lower.includes('unexpected')
+    || lower.includes('expected')
+    || lower.includes('unterminated')
+  ) return 'syntax-error';
   if (lower.includes('aborted') || lower.includes('runtimeerror')) return 'internal-trap';
   return 'runtime-error';
 }

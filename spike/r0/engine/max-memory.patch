@@ -1,0 +1,11 @@
+--- a/Makefile
++++ b/Makefile
+@@ -148,7 +148,8 @@
+ 	-Wl,--export=modf \
+ 	-Wl,--export=remainder \
+-	-Wl,--export=JS_RegisterContinuationClass
++	-Wl,--export=JS_RegisterContinuationClass \
++	-Wl,--max-memory=134217728
+ 
+ # Object files
+ QJS_OBJS = $(patsubst $(QJS_DIR)/%.c,$(BUILD_DIR)/%.o,$(QJS_SRCS))

@@ -1,5 +1,7 @@
 import { LIMITS, type EngineId } from './limits';
 import {
+  utf8Bytes,
+  validateCompileResult,
   validateRunResult,
   type CompileResult,
   type Language,
@@ -11,8 +13,7 @@ import { mapGeneratedPosition } from './source-map';
 export interface WorkerLike {
   postMessage(message: unknown): void;
   terminate(): void;
-  addEventListener(type: 'message', listener: (event: MessageEvent<unknown>) => void): void;
-  addEventListener(type: 'error', listener: (event: ErrorEvent) => void): void;
+  addEventListener(type: 'message' | 'error' | 'messageerror', listener: (event: MessageEvent<unknown> | ErrorEvent) => void): void;
 }
 
 export interface ControllerOptions {
@@ -79,6 +80,10 @@ export class RuntimeController {
     timeoutMs?: number;
   }): { ok: true; jobId: string; generation: number } | { ok: false; message: string } {
     if (this.queue.length >= LIMITS.queueSize) return { ok: false, message: 'queue is full' };
+    if (utf8Bytes(input.source) > LIMITS.sourceBytes) return { ok: false, message: 'source exceeds 256 KiB' };
+    if (input.inputText.length > LIMITS.inputChars || utf8Bytes(input.inputText) > LIMITS.inputBytes) {
+      return { ok: false, message: 'input exceeds limit' };
+    }
     this.generation += 1;
     const job: QueueItem = {
       jobId: `job-${this.generation}-${Math.random().toString(16).slice(2, 8)}`,
@@ -153,24 +158,38 @@ export class RuntimeController {
 
   private compileThenRun(job: QueueItem): void {
     this.terminateCompiler();
-    const worker = this.options.createCompilerWorker();
+    let worker: WorkerLike;
+    try {
+      worker = this.options.createCompilerWorker();
+    } catch (error) {
+      this.finishFailure(job, 'internal-trap', error instanceof Error ? error.message : 'compiler worker creation failed');
+      return;
+    }
     this.compilerWorker = worker;
-    const started = this.now();
     this.armWatchdog(LIMITS.compileMs, () => {
-      if (!this.isCurrent(job)) return;
+      if (!this.isCurrent(job) || this.compilerWorker !== worker) return;
       this.terminateCompiler();
       this.finishFailure(job, 'timeout', 'compilation exceeded the compile deadline');
     });
     worker.addEventListener('message', (event) => {
-      if (!this.isCurrent(job)) return;
-      const payload = event.data as CompileResult;
-      this.clearWatchdog();
-      this.terminateCompiler();
-      this.publish({ diagnostics: payload });
-      if (!payload || payload.type !== 'compiled' || payload.jobId !== job.jobId || payload.generation !== job.generation) {
+      if (!this.isCurrent(job) || this.compilerWorker !== worker) return;
+      const data = 'data' in event ? event.data : undefined;
+      if (!validateCompileResult(data)) {
+        this.clearWatchdog();
+        this.terminateCompiler();
+        this.finishFailure(job, 'invalid-request', 'compiler returned a malformed result');
+        return;
+      }
+      const payload = data;
+      if (payload.jobId !== job.jobId || payload.generation !== job.generation) {
+        this.clearWatchdog();
+        this.terminateCompiler();
         this.finishFailure(job, 'invalid-request', 'compiler returned a mismatched result');
         return;
       }
+      this.clearWatchdog();
+      this.terminateCompiler();
+      this.publish({ diagnostics: payload });
       if (!payload.ok) {
         this.finishFailure(job, payload.kind === 'syntax-error' ? 'syntax-error' : 'compile-error', payload.message);
         return;
@@ -179,34 +198,60 @@ export class RuntimeController {
       this.execute(job, payload.js, payload.sourceMap);
     });
     worker.addEventListener('error', (event) => {
-      if (!this.isCurrent(job)) return;
+      if (!this.isCurrent(job) || this.compilerWorker !== worker) return;
       this.clearWatchdog();
       this.terminateCompiler();
-      this.finishFailure(job, 'internal-trap', event.message || 'compiler worker failed');
+      const message = 'message' in event ? event.message : 'compiler worker failed';
+      this.finishFailure(job, 'internal-trap', message || 'compiler worker failed');
     });
-    worker.postMessage({ type: 'compile', jobId: job.jobId, generation: job.generation, source: job.source });
-    void started;
+    worker.addEventListener('messageerror', () => {
+      if (!this.isCurrent(job) || this.compilerWorker !== worker) return;
+      this.clearWatchdog();
+      this.terminateCompiler();
+      this.finishFailure(job, 'invalid-request', 'compiler worker messageerror');
+    });
+    try {
+      worker.postMessage({ type: 'compile', jobId: job.jobId, generation: job.generation, source: job.source });
+    } catch (error) {
+      this.clearWatchdog();
+      this.terminateCompiler();
+      this.finishFailure(job, 'internal-trap', error instanceof Error ? error.message : 'compiler postMessage failed');
+    }
   }
 
   private execute(job: QueueItem, source: string, sourceMap: string | null): void {
     this.terminateRuntime();
-    const worker = this.options.createRuntimeWorker();
+    let worker: WorkerLike;
+    try {
+      worker = this.options.createRuntimeWorker();
+    } catch (error) {
+      this.finishFailure(job, 'internal-trap', error instanceof Error ? error.message : 'runtime worker creation failed');
+      return;
+    }
     this.runtimeWorker = worker;
     this.armWatchdog(job.timeoutMs + LIMITS.watchdogGraceMs, () => {
-      if (!this.isCurrent(job)) return;
+      if (!this.isCurrent(job) || this.runtimeWorker !== worker) return;
       this.terminateRuntime();
       this.finishFailure(job, 'timeout', 'execution exceeded the watchdog deadline');
     });
     worker.addEventListener('message', (event) => {
-      if (!this.isCurrent(job)) return;
-      this.clearWatchdog();
-      this.terminateRuntime();
-      if (!validateRunResult(event.data)) {
+      if (!this.isCurrent(job) || this.runtimeWorker !== worker) return;
+      const data = 'data' in event ? event.data : undefined;
+      if (!validateRunResult(data)) {
+        this.clearWatchdog();
+        this.terminateRuntime();
         this.finishFailure(job, 'invalid-request', 'runtime returned a malformed result');
         return;
       }
-      const result = event.data;
-      if (result.jobId !== job.jobId || result.generation !== job.generation) return;
+      const result = data;
+      if (result.jobId !== job.jobId || result.generation !== job.generation || result.engine !== job.engine) {
+        this.clearWatchdog();
+        this.terminateRuntime();
+        this.finishFailure(job, 'invalid-request', 'runtime returned a mismatched result');
+        return;
+      }
+      this.clearWatchdog();
+      this.terminateRuntime();
       if (result.kind !== 'success' && result.line) {
         const mapped = mapGeneratedPosition(sourceMap, result.line, result.column ?? 0);
         if (mapped) {
@@ -225,10 +270,17 @@ export class RuntimeController {
       this.pump();
     });
     worker.addEventListener('error', (event) => {
-      if (!this.isCurrent(job)) return;
+      if (!this.isCurrent(job) || this.runtimeWorker !== worker) return;
       this.clearWatchdog();
       this.terminateRuntime();
-      this.finishFailure(job, 'internal-trap', event.message || 'runtime worker failed');
+      const message = 'message' in event ? event.message : 'runtime worker failed';
+      this.finishFailure(job, 'internal-trap', message || 'runtime worker failed');
+    });
+    worker.addEventListener('messageerror', () => {
+      if (!this.isCurrent(job) || this.runtimeWorker !== worker) return;
+      this.clearWatchdog();
+      this.terminateRuntime();
+      this.finishFailure(job, 'invalid-request', 'runtime worker messageerror');
     });
     const request: RunRequest = {
       type: 'run',
@@ -240,7 +292,13 @@ export class RuntimeController {
       inputText: job.inputText,
       timeoutMs: job.timeoutMs,
     };
-    worker.postMessage(request);
+    try {
+      worker.postMessage(request);
+    } catch (error) {
+      this.clearWatchdog();
+      this.terminateRuntime();
+      this.finishFailure(job, 'internal-trap', error instanceof Error ? error.message : 'runtime postMessage failed');
+    }
   }
 
   private invalidateActive(kind: 'cancelled' | 'timeout', message: string): void {
@@ -272,6 +330,7 @@ export class RuntimeController {
   }
 
   private finishFailure(job: QueueItem, kind: Exclude<RunResult['kind'], 'success'>, message: string): void {
+    if (!this.isCurrent(job) && this.active !== null) return;
     this.active = null;
     this.publish({
       status: 'failed',
@@ -282,7 +341,7 @@ export class RuntimeController {
         kind,
         engine: job.engine,
         engineLabel: job.engine,
-        message,
+        message: message.slice(0, LIMITS.errorChars),
         line: null,
         column: null,
         console: [],

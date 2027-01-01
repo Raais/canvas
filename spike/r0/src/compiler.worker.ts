@@ -1,17 +1,17 @@
 /// <reference lib="webworker" />
 import ts from 'typescript';
-import { validateCompileRequest, type CompileDiagnostic, type CompileResult } from './protocol';
+import { ES2022_LIB_FILES } from './compiler-libs';
+import { GUEST_AMBIENT } from './guest-ambient';
+import { LIMITS } from './limits';
+import {
+  utf8Bytes,
+  validateCompileRequest,
+  type CompileDiagnostic,
+  type CompileResult,
+} from './protocol';
 
-const libModules = import.meta.glob('../node_modules/typescript/lib/lib*.d.ts', {
-  eager: true,
-  query: '?raw',
-  import: 'default',
-}) as Record<string, string>;
-
-const libs = new Map<string, string>();
-for (const [path, text] of Object.entries(libModules)) {
-  libs.set(path.slice(path.lastIndexOf('/') + 1), text);
-}
+const libs = new Map<string, string>(Object.entries(ES2022_LIB_FILES));
+libs.set('guest-ambient.d.ts', GUEST_AMBIENT);
 
 function loc(source: string, pos: number | undefined): { line: number | null; column: number | null } {
   if (pos === undefined) return { line: null, column: null };
@@ -21,8 +21,12 @@ function loc(source: string, pos: number | undefined): { line: number | null; co
   return { line, column };
 }
 
+function clip(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max)}…` : text;
+}
+
 function diagnosticOf(source: string, diagnostic: ts.Diagnostic): CompileDiagnostic {
-  const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n');
+  const message = clip(ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'), LIMITS.diagnosticChars);
   const position = loc(source, diagnostic.start);
   return {
     severity: diagnostic.category === ts.DiagnosticCategory.Error ? 'error' : 'warning',
@@ -31,6 +35,41 @@ function diagnosticOf(source: string, diagnostic: ts.Diagnostic): CompileDiagnos
     line: position.line,
     column: position.column,
   };
+}
+
+function hasForbiddenModuleSyntax(source: string): boolean {
+  const file = ts.createSourceFile('script.ts', source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS);
+  let found = false;
+  const visit = (node: ts.Node) => {
+    if (found) return;
+    if (
+      ts.isImportDeclaration(node)
+      || ts.isImportEqualsDeclaration(node)
+      || ts.isExportDeclaration(node)
+      || ts.isExportAssignment(node)
+      || ts.isExportSpecifier(node)
+      || (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword)
+    ) {
+      found = true;
+      return;
+    }
+    if (
+      (ts.isFunctionDeclaration(node)
+        || ts.isClassDeclaration(node)
+        || ts.isVariableStatement(node)
+        || ts.isInterfaceDeclaration(node)
+        || ts.isTypeAliasDeclaration(node)
+        || ts.isEnumDeclaration(node)
+        || ts.isModuleDeclaration(node))
+      && node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword || modifier.kind === ts.SyntaxKind.DefaultKeyword)
+    ) {
+      found = true;
+      return;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found;
 }
 
 function createHost(source: string): ts.CompilerHost {
@@ -54,12 +93,13 @@ function createHost(source: string): ts.CompilerHost {
     useCaseSensitiveFileNames: () => true,
     getNewLine: () => '\n',
     fileExists(name) {
-      if (name === fileName) return true;
+      if (name === fileName || name === 'guest-ambient.d.ts') return true;
       const base = name.slice(name.lastIndexOf('/') + 1);
       return libs.has(base);
     },
     readFile(name) {
       if (name === fileName) return source;
+      if (name === 'guest-ambient.d.ts') return GUEST_AMBIENT;
       const base = name.slice(name.lastIndexOf('/') + 1);
       return libs.get(base);
     },
@@ -68,12 +108,16 @@ function createHost(source: string): ts.CompilerHost {
   };
 }
 
+function post(result: CompileResult): void {
+  self.postMessage(result);
+}
+
 self.onmessage = (event: MessageEvent<unknown>) => {
   const started = performance.now();
   const checked = validateCompileRequest(event.data);
   const compilerVersion = ts.version;
   if (!checked.ok) {
-    const result: CompileResult = {
+    post({
       type: 'compiled',
       jobId: 'invalid',
       generation: 0,
@@ -83,25 +127,23 @@ self.onmessage = (event: MessageEvent<unknown>) => {
       diagnostics: [],
       compilerVersion,
       durationMs: performance.now() - started,
-    };
-    self.postMessage(result);
+    });
     return;
   }
   const { jobId, generation, source } = checked.request;
   try {
-    if (/\bimport\s|\bexport\s|\bfrom\s+['"]/.test(source) && /^\s*(import|export)\b/m.test(source)) {
-      const result: CompileResult = {
+    if (hasForbiddenModuleSyntax(source)) {
+      post({
         type: 'compiled',
         jobId,
         generation,
         ok: false,
         kind: 'compile-error',
-        message: 'imports and exports are not available in the R0 guest',
+        message: 'imports and exports are not available in the guest',
         diagnostics: [],
         compilerVersion,
         durationMs: performance.now() - started,
-      };
-      self.postMessage(result);
+      });
       return;
     }
 
@@ -116,14 +158,16 @@ self.onmessage = (event: MessageEvent<unknown>) => {
       sourceMap: true,
       inlineSourceMap: false,
     };
-    const program = ts.createProgram(['script.ts'], options, createHost(source));
+    const program = ts.createProgram(['script.ts', 'guest-ambient.d.ts'], options, createHost(source));
     const syntactic = program.getSyntacticDiagnostics();
-    const semantic = program.getSemanticDiagnostics();
-    const diagnostics = [...syntactic, ...semantic].map((item) => diagnosticOf(source, item));
+    const semantic = program.getSemanticDiagnostics().filter((item) => item.file?.fileName === 'script.ts' || item.file === undefined);
+    const diagnostics = [...syntactic, ...semantic]
+      .slice(0, LIMITS.diagnosticCount)
+      .map((item) => diagnosticOf(source, item));
     const errors = diagnostics.filter((item) => item.severity === 'error');
     if (errors.length > 0) {
       const first = errors[0]!;
-      const result: CompileResult = {
+      post({
         type: 'compiled',
         jobId,
         generation,
@@ -133,8 +177,7 @@ self.onmessage = (event: MessageEvent<unknown>) => {
         diagnostics,
         compilerVersion,
         durationMs: performance.now() - started,
-      };
-      self.postMessage(result);
+      });
       return;
     }
 
@@ -148,31 +191,58 @@ self.onmessage = (event: MessageEvent<unknown>) => {
       },
       reportDiagnostics: true,
     });
-    const result: CompileResult = {
+    if (utf8Bytes(transpiled.outputText) > LIMITS.emittedBytes) {
+      post({
+        type: 'compiled',
+        jobId,
+        generation,
+        ok: false,
+        kind: 'compile-error',
+        message: 'emitted JavaScript exceeds the emitted-code limit',
+        diagnostics,
+        compilerVersion,
+        durationMs: performance.now() - started,
+      });
+      return;
+    }
+    const sourceMap = transpiled.sourceMapText ?? null;
+    if (sourceMap && utf8Bytes(sourceMap) > LIMITS.emittedBytes) {
+      post({
+        type: 'compiled',
+        jobId,
+        generation,
+        ok: false,
+        kind: 'compile-error',
+        message: 'source map exceeds the emitted-code limit',
+        diagnostics,
+        compilerVersion,
+        durationMs: performance.now() - started,
+      });
+      return;
+    }
+    post({
       type: 'compiled',
       jobId,
       generation,
       ok: true,
       js: transpiled.outputText,
-      sourceMap: transpiled.sourceMapText ?? null,
+      sourceMap,
       diagnostics,
       compilerVersion,
       target: 'ES2022',
       durationMs: performance.now() - started,
-    };
-    self.postMessage(result);
+    });
   } catch (error) {
-    const result: CompileResult = {
+    post({
       type: 'compiled',
       jobId,
       generation,
       ok: false,
       kind: 'internal-trap',
-      message: error instanceof Error ? error.message : String(error),
+      message: clip(error instanceof Error ? error.message : 'compiler failed', LIMITS.errorChars),
       diagnostics: [],
       compilerVersion,
       durationMs: performance.now() - started,
-    };
-    self.postMessage(result);
+    });
   }
 };

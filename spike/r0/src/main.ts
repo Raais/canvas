@@ -104,6 +104,7 @@ declare global {
       heartbeat: () => { count: number; maxGapMs: number };
       resetHeartbeat: () => void;
       blockingFixture: (timeoutMs: number) => Promise<{ terminated: boolean; latencyMs: number }>;
+      runMemoryCapTest: (source: string, timeoutMs?: number) => Promise<unknown>;
     };
   }
 }
@@ -131,6 +132,33 @@ window.__r0 = {
     lastBeat = performance.now();
   },
   blockingFixture: (timeoutMs) => controller.runBlockingFixture(timeoutMs),
+  runMemoryCapTest(source, timeoutMs = 8_000) {
+    return new Promise((resolve, reject) => {
+      const worker = new Worker(new URL('./runtime.worker.ts', import.meta.url), { type: 'module' });
+      const timer = setTimeout(() => {
+        worker.terminate();
+        reject(new Error('memory-cap test timed out'));
+      }, timeoutMs + 500);
+      worker.addEventListener('message', (event) => {
+        clearTimeout(timer);
+        worker.terminate();
+        resolve(event.data);
+      });
+      worker.addEventListener('error', (event) => {
+        clearTimeout(timer);
+        worker.terminate();
+        reject(new Error(event.message || 'memory-cap worker failed'));
+      });
+      worker.postMessage({
+        type: 'run-memory-cap-test',
+        jobId: 'memcap-1',
+        generation: 1,
+        engine: 'quickjs-wasi',
+        source,
+        timeoutMs,
+      });
+    });
+  },
 };
 
 if ('serviceWorker' in navigator) {

@@ -1,0 +1,77 @@
+[
+  {
+    "name": "module-ES6BEMUI-C-wneTic.js",
+    "size": 157,
+    "precached": true
+  },
+  {
+    "name": "emscripten-module.browser-D_Zsw-d9.js",
+    "size": 9377,
+    "precached": true
+  },
+  {
+    "name": "emscripten-module.browser-D_Zsw-d9.js.map",
+    "size": 23652,
+    "precached": false
+  },
+  {
+    "name": "ffi-Dkn3eMhl.js",
+    "size": 6363,
+    "precached": true
+  },
+  {
+    "name": "runtime.worker-CK4bRJBU.js",
+    "size": 123190,
+    "precached": true
+  },
+  {
+    "name": "emscripten-module-1o1lmnrM.wasm",
+    "size": 528551,
+    "precached": true
+  },
+  {
+    "name": "block.worker-TpQBNCAA.js.map",
+    "size": 513,
+    "precached": false
+  },
+  {
+    "name": "ffi-Dkn3eMhl.js.map",
+    "size": 11444,
+    "precached": false
+  },
+  {
+    "name": "runtime.worker-CK4bRJBU.js.map",
+    "size": 419988,
+    "precached": false
+  },
+  {
+    "name": "index-c7xD-0jv.js",
+    "size": 17092,
+    "precached": true
+  },
+  {
+    "name": "compiler.worker-DZLzonFe.js.map",
+    "size": 14326949,
+    "precached": false
+  },
+  {
+    "name": "index-c7xD-0jv.js.map",
+    "size": 57026,
+    "precached": false
+  },
+  {
+    "name": "quickjs-capped-Chi70zLZ.wasm",
+    "size": 810830,
+    "precached": true
+  },
+  {
+    "name": "block.worker-TpQBNCAA.js",
+    "size": 113,
+    "precached": true
+  },
+  {
+    "name": "compiler.worker-DZLzonFe.js",
+    "size": 3988257,
+    "precached": true
+  }
+]

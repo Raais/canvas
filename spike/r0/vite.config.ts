@@ -3,6 +3,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vite';
 
 const repoRoot = resolve(import.meta.dirname, '../..');
+const harnessMaxFileBytes = 10 * 1024 * 1024;
 
 export default defineConfig({
   root: import.meta.dirname,
@@ -47,7 +48,10 @@ export default defineConfig({
         skipWaiting: false,
         clientsClaim: true,
         globPatterns: ['**/*.{js,css,html,wasm,webmanifest}'],
-        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+        // Harness-only allowance so the TypeScript compiler worker can be precached.
+        // Production Canvas keeps the 3 MiB cap. Postbuild asserts that only the
+        // approved compiler asset may exceed 3 MiB, and that it stays <= 10 MiB.
+        maximumFileSizeToCacheInBytes: harnessMaxFileBytes,
         navigateFallback: '/canvas/index.html',
       },
     }),

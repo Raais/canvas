@@ -1,0 +1,323 @@
+[
+  {
+    "path": "spike/r0/engine/quickjs-capped.wasm",
+    "raw": 810830,
+    "gzip": 335406,
+    "sha256": "138cd1426f303b0508b0aad7f04f391eabcb919011c800f5922dc053d37f21aa",
+    "imports": [
+      {
+        "module": "env",
+        "name": "host_get_timezone_offset",
+        "kind": 0
+      },
+      {
+        "module": "env",
+        "name": "host_interrupt",
+        "kind": 0
+      },
+      {
+        "module": "env",
+        "name": "host_promise_rejection",
+        "kind": 0
+      },
+      {
+        "module": "env",
+        "name": "host_module_normalize",
+        "kind": 0
+      },
+      {
+        "module": "env",
+        "name": "host_module_load",
+        "kind": 0
+      },
+      {
+        "module": "env",
+        "name": "host_call",
+        "kind": 0
+      },
+      {
+        "module": "wasi_snapshot_preview1",
+        "name": "clock_time_get",
+        "kind": 0
+      },
+      {
+        "module": "wasi_snapshot_preview1",
+        "name": "fd_close",
+        "kind": 0
+      },
+      {
+        "module": "wasi_snapshot_preview1",
+        "name": "fd_fdstat_get",
+        "kind": 0
+      },
+      {
+        "module": "wasi_snapshot_preview1",
+        "name": "fd_seek",
+        "kind": 0
+      },
+      {
+        "module": "wasi_snapshot_preview1",
+        "name": "fd_write",
+        "kind": 0
+      },
+      {
+        "module": "wasi_snapshot_preview1",
+        "name": "random_get",
+        "kind": 0
+      }
+    ],
+    "memories": [
+      {
+        "kind": "defined",
+        "min": 18,
+        "max": 2048
+      }
+    ],
+    "exports": [
+      "memory",
+      "__stack_pointer",
+      "_initialize",
+      "__indirect_function_table",
+      "JS_GetVersion",
+      "JS_NewNumber",
+      "JS_DupValue",
+      "JS_DupValueRT",
+      "js_calloc_rt",
+      "js_malloc_rt",
+      "js_free_rt",
+      "abort"
+    ],
+    "exportCount": 484
+  },
+  {
+    "path": "node_modules/quickjs-wasi/quickjs.wasm",
+    "raw": 683362,
+    "gzip": 308224,
+    "sha256": "c1241b248bfb581220b8876206020ca88a746cc64e705116bbdf5e4db800a689",
+    "imports": [
+      {
+        "module": "env",
+        "name": "host_get_timezone_offset",
+        "kind": 0
+      },
+      {
+        "module": "env",
+        "name": "host_interrupt",
+        "kind": 0
+      },
+      {
+        "module": "env",
+        "name": "host_promise_rejection",
+        "kind": 0
+      },
+      {
+        "module": "env",
+        "name": "host_module_normalize",
+        "kind": 0
+      },
+      {
+        "module": "env",
+        "name": "host_module_load",
+        "kind": 0
+      },
+      {
+        "module": "env",
+        "name": "host_call",
+        "kind": 0
+      },
+      {
+        "module": "wasi_snapshot_preview1",
+        "name": "clock_time_get",
+        "kind": 0
+      },
+      {
+        "module": "wasi_snapshot_preview1",
+        "name": "fd_close",
+        "kind": 0
+      },
+      {
+        "module": "wasi_snapshot_preview1",
+        "name": "fd_fdstat_get",
+        "kind": 0
+      },
+      {
+        "module": "wasi_snapshot_preview1",
+        "name": "fd_seek",
+        "kind": 0
+      },
+      {
+        "module": "wasi_snapshot_preview1",
+        "name": "fd_write",
+        "kind": 0
+      },
+      {
+        "module": "wasi_snapshot_preview1",
+        "name": "random_get",
+        "kind": 0
+      }
+    ],
+    "memories": [
+      {
+        "kind": "defined",
+        "min": 18,
+        "max": null
+      }
+    ],
+    "exports": [
+      "memory",
+      "__stack_pointer",
+      "_initialize",
+      "__indirect_function_table",
+      "JS_GetVersion",
+      "JS_NewNumber",
+      "JS_DupValue",
+      "JS_DupValueRT",
+      "js_calloc_rt",
+      "js_malloc_rt",
+      "js_free_rt",
+      "abort"
+    ],
+    "exportCount": 484
+  },
+  {
+    "path": "node_modules/quickjs-wasi/dist/index.js",
+    "raw": 139620,
+    "gzip": 33684,
+    "sha256": "1504d48cd2d3d58a71f1b77e96ab5ee23e5d926ecc2544579e5ec6f0797f8cbf"
+  },
+  {
+    "path": "node_modules/@jitl/quickjs-ng-wasmfile-release-sync/dist/emscripten-module.wasm",
+    "raw": 528551,
+    "gzip": 249353,
+    "sha256": "b56fe5094b8751c47b8c32fb5ed4d75afe2dbb43412d3d983ac5d1156af456da",
+    "imports": [
+      {
+        "module": "a",
+        "name": "b",
+        "kind": 0
+      },
+      {
+        "module": "a",
+        "name": "c",
+        "kind": 0
+      },
+      {
+        "module": "a",
+        "name": "d",
+        "kind": 0
+      },
+      {
+        "module": "a",
+        "name": "e",
+        "kind": 0
+      },
+      {
+        "module": "a",
+        "name": "f",
+        "kind": 0
+      },
+      {
+        "module": "a",
+        "name": "g",
+        "kind": 0
+      },
+      {
+        "module": "a",
+        "name": "h",
+        "kind": 0
+      },
+      {
+        "module": "a",
+        "name": "i",
+        "kind": 0
+      },
+      {
+        "module": "a",
+        "name": "j",
+        "kind": 0
+      },
+      {
+        "module": "a",
+        "name": "k",
+        "kind": 0
+      },
+      {
+        "module": "a",
+        "name": "l",
+        "kind": 0
+      },
+      {
+        "module": "a",
+        "name": "m",
+        "kind": 0
+      },
+      {
+        "module": "a",
+        "name": "n",
+        "kind": 0
+      },
+      {
+        "module": "a",
+        "name": "o",
+        "kind": 0
+      },
+      {
+        "module": "a",
+        "name": "p",
+        "kind": 0
+      },
+      {
+        "module": "a",
+        "name": "q",
+        "kind": 0
+      },
+      {
+        "module": "a",
+        "name": "r",
+        "kind": 0
+      },
+      {
+        "module": "a",
+        "name": "s",
+        "kind": 0
+      },
+      {
+        "module": "a",
+        "name": "t",
+        "kind": 0
+      },
+      {
+        "module": "a",
+        "name": "u",
+        "kind": 0
+      },
+      {
+        "module": "a",
+        "name": "a",
+        "kind": 2
+      }
+    ],
+    "memories": [
+      {
+        "kind": "import a.a",
+        "min": 256,
+        "max": 32768
+      }
+    ],
+    "exports": [
+      "v",
+      "w",
+      "x",
+      "y",
+      "z",
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G"
+    ],
+    "exportCount": 75
+  }
+]

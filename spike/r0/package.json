@@ -4,10 +4,11 @@
   "type": "module",
   "scripts": {
     "inspect": "bun scripts/inspect-wasm.ts",
-    "build": "vite build --config vite.config.ts",
+    "build": "vite build --config vite.config.ts && bun scripts/check-harness-pwa.ts",
     "preview": "vite preview --config vite.config.ts --host 127.0.0.1 --port 4179",
     "test": "bun test tests",
-    "browser": "bun scripts/browser-suite.ts"
+    "browser": "bun scripts/browser-suite.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
     "typescript": "6.0.3"
