@@ -1,0 +1,15 @@
+{
+  "name": "canvas-r0-spike",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "inspect": "bun scripts/inspect-wasm.ts",
+    "build": "vite build --config vite.config.ts",
+    "preview": "vite preview --config vite.config.ts --host 127.0.0.1 --port 4179",
+    "test": "bun test tests",
+    "browser": "bun scripts/browser-suite.ts"
+  },
+  "dependencies": {
+    "typescript": "6.0.3"
+  }
+}

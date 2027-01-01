@@ -1,0 +1,407 @@
+{
+  "browser": "Google Chrome",
+  "url": "http://127.0.0.1:4179/canvas/",
+  "results": [
+    {
+      "id": "quickjs-wasi/arith",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-1-ef7f92\",\"generation\":1,\"kind\":\"success\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0 (0.19.0)\",\"value\":{\"tag\":\"number\",\"value\":3},\"console\":[],\"consoleTruncated\":false,\"durationMs\":22.19999998807907,\"vmStartMs\":9.099999964237213,\"linearMemoryBytes\":1441792}",
+      "ms": 57
+    },
+    {
+      "id": "quickjs-wasi/console",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-2-83c181\",\"generation\":2,\"kind\":\"success\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0 (0.19.0)\",\"value\":{\"tag\":\"number\",\"value\":1},\"console\":[{\"level\":\"log\",\"text\":\"a\"},{\"level\":\"warn\",\"text\":\"b\"},{\"level\":\"error\",\"text\":\"c\"}],\"consoleTruncated\":false,\"durationMs\":13.600000023841858,\"vmStartMs\":4.300000011920929,\"linearMemoryBytes\":1441792}",
+      "ms": 31
+    },
+    {
+      "id": "quickjs-wasi/distinct",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-3-58fb47\",\"generation\":3,\"kind\":\"success\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0 (0.19.0)\",\"value\":{\"tag\":\"array\",\"value\":[{\"tag\":\"string\",\"value\":\"\"},{\"tag\":\"number\",\"value\":0},{\"tag\":\"boolean\",\"value\":false},{\"tag\":\"null\"},{\"tag\":\"undefined\"}]},\"console\":[],\"consoleTruncated\":false,\"durationMs\":13.300000011920929,\"vmStartMs\":4.100000023841858,\"linearMemoryBytes\":1441792}",
+      "ms": 35
+    },
+    {
+      "id": "quickjs-wasi/unicode",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-4-8f4347\",\"generation\":4,\"kind\":\"success\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0 (0.19.0)\",\"value\":{\"tag\":\"string\",\"value\":\"こんにちは 😀\"},\"console\":[],\"consoleTruncated\":false,\"durationMs\":13.199999988079071,\"vmStartMs\":4.199999988079071,\"linearMemoryBytes\":1441792}",
+      "ms": 65
+    },
+    {
+      "id": "quickjs-wasi/html-inert",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-5-8f5d9c\",\"generation\":5,\"kind\":\"success\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0 (0.19.0)\",\"value\":{\"tag\":\"string\",\"value\":\"<img src=x onerror=alert(1)>\"},\"console\":[],\"consoleTruncated\":false,\"durationMs\":12.600000023841858,\"vmStartMs\":4,\"linearMemoryBytes\":1441792}",
+      "ms": 36
+    },
+    {
+      "id": "quickjs-wasi/bigint",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-6-42b151\",\"generation\":6,\"kind\":\"success\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0 (0.19.0)\",\"value\":{\"tag\":\"bigint\",\"text\":\"3\"},\"console\":[],\"consoleTruncated\":false,\"durationMs\":12.600000023841858,\"vmStartMs\":4.100000023841858,\"linearMemoryBytes\":1441792}",
+      "ms": 30
+    },
+    {
+      "id": "quickjs-wasi/syntax",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-7-cf3aab\",\"generation\":7,\"kind\":\"syntax-error\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0\",\"message\":\"SyntaxError: function name expected\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":13.300000011920929}",
+      "ms": 37
+    },
+    {
+      "id": "quickjs-wasi/throw",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-8-324d08\",\"generation\":8,\"kind\":\"runtime-error\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0\",\"message\":\"Error: boom\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":12.600000023841858}",
+      "ms": 35
+    },
+    {
+      "id": "quickjs-wasi/map-set-class",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-9-afc045\",\"generation\":9,\"kind\":\"success\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0 (0.19.0)\",\"value\":{\"tag\":\"array\",\"value\":[{\"tag\":\"number\",\"value\":2},{\"tag\":\"number\",\"value\":2}]},\"console\":[],\"consoleTruncated\":false,\"durationMs\":12.899999976158142,\"vmStartMs\":4,\"linearMemoryBytes\":1441792}",
+      "ms": 29
+    },
+    {
+      "id": "quickjs-wasi/cycle",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-10-a07428\",\"generation\":10,\"kind\":\"success\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0 (0.19.0)\",\"value\":{\"tag\":\"object\",\"value\":[[\"self\",{\"tag\":\"cycle\"}]]},\"console\":[],\"consoleTruncated\":false,\"durationMs\":13.100000023841858,\"vmStartMs\":4.299999952316284,\"linearMemoryBytes\":1441792}",
+      "ms": 34
+    },
+    {
+      "id": "quickjs-wasi/proto-key",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-11-c52cf3\",\"generation\":11,\"kind\":\"success\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0 (0.19.0)\",\"value\":{\"tag\":\"object\",\"value\":[[\"__proto__\",{\"tag\":\"number\",\"value\":1}],[\"constructor\",{\"tag\":\"number\",\"value\":2}]]},\"console\":[],\"consoleTruncated\":false,\"durationMs\":13,\"vmStartMs\":4.299999952316284,\"linearMemoryBytes\":1441792}",
+      "ms": 33
+    },
+    {
+      "id": "quickjs-wasi/getter",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-12-ece17e\",\"generation\":12,\"kind\":\"success\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0 (0.19.0)\",\"value\":{\"tag\":\"object\",\"value\":[[\"x\",{\"tag\":\"accessor\"}]]},\"console\":[],\"consoleTruncated\":false,\"durationMs\":12.699999988079071,\"vmStartMs\":4.200000047683716,\"linearMemoryBytes\":1441792}",
+      "ms": 31
+    },
+    {
+      "id": "quickjs-wasi/isolation",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-13-8cd7bc\",\"generation\":13,\"kind\":\"success\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0 (0.19.0)\",\"value\":{\"tag\":\"object\",\"value\":[[\"window\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"document\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"fetch\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"xhr\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"ws\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"idb\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"storage\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"worker\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"process\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"require\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"canvas\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"std\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"os\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"globalThisIsGuest\",{\"tag\":\"boolean\",\"value\":true}]]},\"console\":[],\"consoleTruncated\":false,\"durationMs\":13.800000011920929,\"vmStartMs\":4.199999988079071,\"linearMemoryBytes\":1441792}",
+      "ms": 36
+    },
+    {
+      "id": "quickjs-wasi/import-denied",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-14-c0756c\",\"generation\":14,\"kind\":\"syntax-error\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0\",\"message\":\"SyntaxError: Unexpected string\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":12.800000011920929}",
+      "ms": 33
+    },
+    {
+      "id": "quickjs-wasi/input-isolation",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-15-fbc0c5\",\"generation\":15,\"kind\":\"success\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0 (0.19.0)\",\"value\":{\"tag\":\"number\",\"value\":9},\"console\":[],\"consoleTruncated\":false,\"durationMs\":12.199999988079071,\"vmStartMs\":3.699999988079071,\"linearMemoryBytes\":1441792}",
+      "ms": 30
+    },
+    {
+      "id": "quickjs-wasi/fresh-vm",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-16-101562\",\"generation\":16,\"kind\":\"success\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0 (0.19.0)\",\"value\":{\"tag\":\"string\",\"value\":\"undefined:1\"},\"console\":[],\"consoleTruncated\":false,\"durationMs\":13.5,\"vmStartMs\":4.099999964237213,\"linearMemoryBytes\":1441792}",
+      "ms": 35
+    },
+    {
+      "id": "quickjs-wasi/infinite-loop",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-17-e951ee\",\"generation\":17,\"kind\":\"timeout\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0\",\"message\":\"InternalError: interrupted\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":1513.800000011921} heartbeatGap=55.5ms",
+      "ms": 1532
+    },
+    {
+      "id": "quickjs-wasi/recover-after-timeout",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-18-36241a\",\"generation\":18,\"kind\":\"success\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0 (0.19.0)\",\"value\":{\"tag\":\"number\",\"value\":42},\"console\":[],\"consoleTruncated\":false,\"durationMs\":14.900000035762787,\"vmStartMs\":5.300000011920929,\"linearMemoryBytes\":1441792}",
+      "ms": 32
+    },
+    {
+      "id": "quickjs-wasi/stop",
+      "status": "PASS",
+      "detail": "stopLatency=2ms {\"type\":\"result\",\"jobId\":\"job-19-52bb06\",\"generation\":19,\"kind\":\"cancelled\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi\",\"message\":\"stopped by user\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":0}"
+    },
+    {
+      "id": "quickjs-wasi/recover-after-stop",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-20-6ff243\",\"generation\":20,\"kind\":\"success\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0 (0.19.0)\",\"value\":{\"tag\":\"number\",\"value\":42},\"console\":[],\"consoleTruncated\":false,\"durationMs\":6.899999976158142,\"vmStartMs\":2.299999952316284,\"linearMemoryBytes\":1441792}",
+      "ms": 26
+    },
+    {
+      "id": "quickjs-wasi/recursion",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-21-5aff76\",\"generation\":21,\"kind\":\"runtime-error\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0\",\"message\":\"RangeError: Maximum call stack size exceeded\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":7.399999976158142}",
+      "ms": 20
+    },
+    {
+      "id": "quickjs-wasi/regex",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-22-b424e6\",\"generation\":22,\"kind\":\"success\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0 (0.19.0)\",\"value\":{\"tag\":\"boolean\",\"value\":false},\"console\":[],\"consoleTruncated\":false,\"durationMs\":1683,\"vmStartMs\":2.100000023841858,\"linearMemoryBytes\":1441792}",
+      "ms": 1698
+    },
+    {
+      "id": "quickjs-wasi/unresolved-promise",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-23-b886d8\",\"generation\":23,\"kind\":\"runtime-error\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0\",\"message\":\"promise remained unresolved\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":6.100000023841858}",
+      "ms": 18
+    },
+    {
+      "id": "quickjs-wasi/microtask-chain",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-24-79ba12\",\"generation\":24,\"kind\":\"timeout\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0\",\"message\":\"promise job limit reached\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":21.899999976158142}",
+      "ms": 53
+    },
+    {
+      "id": "quickjs-wasi/heap-array",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-25-8d68b2\",\"generation\":25,\"kind\":\"memory-limit\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0\",\"message\":\"InternalError: out of memory\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":74.79999995231628}",
+      "ms": 100
+    },
+    {
+      "id": "quickjs-wasi/typed-array",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-26-f79340\",\"generation\":26,\"kind\":\"memory-limit\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0\",\"message\":\"InternalError: out of memory\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":5.400000035762787}",
+      "ms": 14
+    },
+    {
+      "id": "quickjs-wasi/ts-ok",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-27-98075f\",\"generation\":27,\"kind\":\"success\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0 (0.19.0)\",\"value\":{\"tag\":\"array\",\"value\":[{\"tag\":\"number\",\"value\":1}]},\"console\":[],\"consoleTruncated\":false,\"durationMs\":12.599999964237213,\"vmStartMs\":3.600000023841858,\"linearMemoryBytes\":1441792}",
+      "ms": 315
+    },
+    {
+      "id": "quickjs-wasi/ts-semantic",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-28-b82573\",\"generation\":28,\"kind\":\"compile-error\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi\",\"message\":\"Type 'string' is not assignable to type 'number'.\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":0}",
+      "ms": 167
+    },
+    {
+      "id": "quickjs-wasi/ts-syntax",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-29-ef948b\",\"generation\":29,\"kind\":\"syntax-error\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi\",\"message\":\"Expression expected.\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":0}",
+      "ms": 165
+    },
+    {
+      "id": "quickjs-emscripten-ng/arith",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-30-2aecb2\",\"generation\":30,\"kind\":\"success\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"value\":{\"tag\":\"number\",\"value\":3},\"console\":[],\"consoleTruncated\":false,\"durationMs\":15.599999964237213,\"vmStartMs\":3.699999988079071,\"linearMemoryBytes\":16777216}",
+      "ms": 35
+    },
+    {
+      "id": "quickjs-emscripten-ng/console",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-31-fa17fd\",\"generation\":31,\"kind\":\"success\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"value\":{\"tag\":\"number\",\"value\":1},\"console\":[{\"level\":\"log\",\"text\":\"a\"},{\"level\":\"warn\",\"text\":\"b\"},{\"level\":\"error\",\"text\":\"c\"}],\"consoleTruncated\":false,\"durationMs\":15.300000011920929,\"vmStartMs\":3.100000023841858,\"linearMemoryBytes\":16777216}",
+      "ms": 37
+    },
+    {
+      "id": "quickjs-emscripten-ng/distinct",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-32-a21fc0\",\"generation\":32,\"kind\":\"success\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"value\":{\"tag\":\"array\",\"value\":[{\"tag\":\"string\",\"value\":\"\"},{\"tag\":\"number\",\"value\":0},{\"tag\":\"boolean\",\"value\":false},{\"tag\":\"null\"},{\"tag\":\"undefined\"}]},\"console\":[],\"consoleTruncated\":false,\"durationMs\":14.399999976158142,\"vmStartMs\":3.600000023841858,\"linearMemoryBytes\":16777216}",
+      "ms": 33
+    },
+    {
+      "id": "quickjs-emscripten-ng/unicode",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-33-457e2e\",\"generation\":33,\"kind\":\"success\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"value\":{\"tag\":\"string\",\"value\":\"こんにちは 😀\"},\"console\":[],\"consoleTruncated\":false,\"durationMs\":15.199999988079071,\"vmStartMs\":3.600000023841858,\"linearMemoryBytes\":16777216}",
+      "ms": 32
+    },
+    {
+      "id": "quickjs-emscripten-ng/html-inert",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-34-ad1975\",\"generation\":34,\"kind\":\"success\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"value\":{\"tag\":\"string\",\"value\":\"<img src=x onerror=alert(1)>\"},\"console\":[],\"consoleTruncated\":false,\"durationMs\":14,\"vmStartMs\":3.199999988079071,\"linearMemoryBytes\":16777216}",
+      "ms": 31
+    },
+    {
+      "id": "quickjs-emscripten-ng/bigint",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-35-e6ea4d\",\"generation\":35,\"kind\":\"success\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"value\":{\"tag\":\"bigint\",\"text\":\"3\"},\"console\":[],\"consoleTruncated\":false,\"durationMs\":14.199999988079071,\"vmStartMs\":3.100000023841858,\"linearMemoryBytes\":16777216}",
+      "ms": 32
+    },
+    {
+      "id": "quickjs-emscripten-ng/syntax",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-36-3d4f5b\",\"generation\":36,\"kind\":\"syntax-error\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"message\":\"Error: SyntaxError: function name expected\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":14.900000035762787}",
+      "ms": 33
+    },
+    {
+      "id": "quickjs-emscripten-ng/throw",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-37-8b7b2f\",\"generation\":37,\"kind\":\"runtime-error\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"message\":\"Error: Error: boom\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":14}",
+      "ms": 33
+    },
+    {
+      "id": "quickjs-emscripten-ng/map-set-class",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-38-9ed0e7\",\"generation\":38,\"kind\":\"success\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"value\":{\"tag\":\"array\",\"value\":[{\"tag\":\"number\",\"value\":2},{\"tag\":\"number\",\"value\":2}]},\"console\":[],\"consoleTruncated\":false,\"durationMs\":15,\"vmStartMs\":3.199999988079071,\"linearMemoryBytes\":16777216}",
+      "ms": 40
+    },
+    {
+      "id": "quickjs-emscripten-ng/cycle",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-39-259eca\",\"generation\":39,\"kind\":\"success\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"value\":{\"tag\":\"object\",\"value\":[[\"self\",{\"tag\":\"cycle\"}]]},\"console\":[],\"consoleTruncated\":false,\"durationMs\":14.300000011920929,\"vmStartMs\":3.199999988079071,\"linearMemoryBytes\":16777216}",
+      "ms": 32
+    },
+    {
+      "id": "quickjs-emscripten-ng/proto-key",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-40-132314\",\"generation\":40,\"kind\":\"success\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"value\":{\"tag\":\"object\",\"value\":[[\"__proto__\",{\"tag\":\"number\",\"value\":1}],[\"constructor\",{\"tag\":\"number\",\"value\":2}]]},\"console\":[],\"consoleTruncated\":false,\"durationMs\":15.199999988079071,\"vmStartMs\":3.899999976158142,\"linearMemoryBytes\":16777216}",
+      "ms": 33
+    },
+    {
+      "id": "quickjs-emscripten-ng/getter",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-41-b24467\",\"generation\":41,\"kind\":\"success\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"value\":{\"tag\":\"object\",\"value\":[[\"x\",{\"tag\":\"accessor\"}]]},\"console\":[],\"consoleTruncated\":false,\"durationMs\":15,\"vmStartMs\":3.600000023841858,\"linearMemoryBytes\":16777216}",
+      "ms": 29
+    },
+    {
+      "id": "quickjs-emscripten-ng/isolation",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-42-0e0094\",\"generation\":42,\"kind\":\"success\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"value\":{\"tag\":\"object\",\"value\":[[\"window\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"document\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"fetch\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"xhr\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"ws\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"idb\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"storage\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"worker\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"process\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"require\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"canvas\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"std\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"os\",{\"tag\":\"string\",\"value\":\"undefined\"}],[\"globalThisIsGuest\",{\"tag\":\"boolean\",\"value\":true}]]},\"console\":[],\"consoleTruncated\":false,\"durationMs\":15.700000047683716,\"vmStartMs\":3.799999952316284,\"linearMemoryBytes\":16777216}",
+      "ms": 38
+    },
+    {
+      "id": "quickjs-emscripten-ng/import-denied",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-43-b94f51\",\"generation\":43,\"kind\":\"runtime-error\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"message\":\"Error: ReferenceError: could not load module 'https://example.invalid/x.js'\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":14.699999988079071}",
+      "ms": 29
+    },
+    {
+      "id": "quickjs-emscripten-ng/input-isolation",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-44-dab96e\",\"generation\":44,\"kind\":\"success\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"value\":{\"tag\":\"number\",\"value\":9},\"console\":[],\"consoleTruncated\":false,\"durationMs\":14.300000011920929,\"vmStartMs\":3.300000011920929,\"linearMemoryBytes\":16777216}",
+      "ms": 39
+    },
+    {
+      "id": "quickjs-emscripten-ng/fresh-vm",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-45-8463ec\",\"generation\":45,\"kind\":\"success\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"value\":{\"tag\":\"string\",\"value\":\"undefined:1\"},\"console\":[],\"consoleTruncated\":false,\"durationMs\":15.400000035762787,\"vmStartMs\":3.600000023841858,\"linearMemoryBytes\":16777216}",
+      "ms": 30
+    },
+    {
+      "id": "quickjs-emscripten-ng/infinite-loop",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-46-9b17b1\",\"generation\":46,\"kind\":\"timeout\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"message\":\"Error: InternalError: interrupted\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":1503.800000011921} heartbeatGap=54.6ms",
+      "ms": 1514
+    },
+    {
+      "id": "quickjs-emscripten-ng/recover-after-timeout",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-47-a466fd\",\"generation\":47,\"kind\":\"success\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"value\":{\"tag\":\"number\",\"value\":42},\"console\":[],\"consoleTruncated\":false,\"durationMs\":14.300000011920929,\"vmStartMs\":3.199999988079071,\"linearMemoryBytes\":16777216}",
+      "ms": 36
+    },
+    {
+      "id": "quickjs-emscripten-ng/stop",
+      "status": "PASS",
+      "detail": "stopLatency=2ms {\"type\":\"result\",\"jobId\":\"job-48-a325d1\",\"generation\":48,\"kind\":\"cancelled\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten-ng\",\"message\":\"stopped by user\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":0}"
+    },
+    {
+      "id": "quickjs-emscripten-ng/recover-after-stop",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-49-eb36b0\",\"generation\":49,\"kind\":\"success\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"value\":{\"tag\":\"number\",\"value\":42},\"console\":[],\"consoleTruncated\":false,\"durationMs\":8.899999976158142,\"vmStartMs\":3.5,\"linearMemoryBytes\":16777216}",
+      "ms": 27
+    },
+    {
+      "id": "quickjs-emscripten-ng/recursion",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-50-479e78\",\"generation\":50,\"kind\":\"runtime-error\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"message\":\"RangeError: Maximum call stack size exceeded\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":9.300000011920929}",
+      "ms": 18
+    },
+    {
+      "id": "quickjs-emscripten-ng/regex",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-51-4bb909\",\"generation\":51,\"kind\":\"success\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"value\":{\"tag\":\"boolean\",\"value\":false},\"console\":[],\"consoleTruncated\":false,\"durationMs\":2996.399999976158,\"vmStartMs\":3.099999964237213,\"linearMemoryBytes\":16777216}",
+      "ms": 3013
+    },
+    {
+      "id": "quickjs-emscripten-ng/unresolved-promise",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-52-9415b5\",\"generation\":52,\"kind\":\"runtime-error\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"message\":\"promise remained unresolved\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":14.399999976158142}",
+      "ms": 24
+    },
+    {
+      "id": "quickjs-emscripten-ng/microtask-chain",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-53-3e1183\",\"generation\":53,\"kind\":\"timeout\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"message\":\"promise job limit reached\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":48.60000002384186}",
+      "ms": 60
+    },
+    {
+      "id": "quickjs-emscripten-ng/heap-array",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-54-866453\",\"generation\":54,\"kind\":\"memory-limit\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"message\":\"Error: InternalError: out of memory\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":167.60000002384186}",
+      "ms": 183
+    },
+    {
+      "id": "quickjs-emscripten-ng/typed-array",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-55-a4db58\",\"generation\":55,\"kind\":\"memory-limit\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"message\":\"Error: InternalError: out of memory\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":14.199999988079071}",
+      "ms": 36
+    },
+    {
+      "id": "quickjs-emscripten-ng/ts-ok",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-56-e652c0\",\"generation\":56,\"kind\":\"success\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten 0.32.0 / QuickJS-NG 0.12.1\",\"value\":{\"tag\":\"array\",\"value\":[{\"tag\":\"number\",\"value\":1}]},\"console\":[],\"consoleTruncated\":false,\"durationMs\":14.699999988079071,\"vmStartMs\":3.200000047683716,\"linearMemoryBytes\":16777216}",
+      "ms": 190
+    },
+    {
+      "id": "quickjs-emscripten-ng/ts-semantic",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-57-53d405\",\"generation\":57,\"kind\":\"compile-error\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten-ng\",\"message\":\"Type 'string' is not assignable to type 'number'.\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":0}",
+      "ms": 157
+    },
+    {
+      "id": "quickjs-emscripten-ng/ts-syntax",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-58-57688c\",\"generation\":58,\"kind\":\"syntax-error\",\"engine\":\"quickjs-emscripten-ng\",\"engineLabel\":\"quickjs-emscripten-ng\",\"message\":\"Expression expected.\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":0}",
+      "ms": 175
+    },
+    {
+      "id": "quickjs-wasi/warm-30",
+      "status": "PASS",
+      "detail": "median=183ms p95=202ms samples=200,194,206,200,202,198,176,183,175,181,180,181,183,175,192,200,186,182,181,183,190,185,181,179,175,175,175,182,196,196"
+    },
+    {
+      "id": "quickjs-emscripten-ng/warm-30",
+      "status": "PASS",
+      "detail": "median=183ms p95=199ms samples=183,186,181,183,183,188,203,193,183,183,187,181,187,184,178,183,183,184,183,183,184,186,181,184,199,183,174,177,182,191"
+    },
+    {
+      "id": "quickjs-wasi/repeat-120",
+      "status": "PASS",
+      "detail": "120/120 in 22727ms"
+    },
+    {
+      "id": "stale-replacement",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-240-dbc24a\",\"generation\":240,\"kind\":\"success\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0 (0.19.0)\",\"value\":{\"tag\":\"string\",\"value\":\"B\"},\"console\":[],\"consoleTruncated\":false,\"durationMs\":12.5,\"vmStartMs\":3.800000011920929,\"linearMemoryBytes\":1441792}"
+    },
+    {
+      "id": "watchdog-blocking-fixture",
+      "status": "PASS",
+      "detail": "{\"terminated\":true,\"latencyMs\":411.10000002384186}"
+    },
+    {
+      "id": "ui-responsive",
+      "status": "PASS",
+      "detail": "typed=still typing maxGap=52.4ms"
+    },
+    {
+      "id": "no-cdn",
+      "status": "PASS",
+      "detail": "local requests 835"
+    },
+    {
+      "id": "offline-js-first-open",
+      "status": "PASS",
+      "detail": "{\"type\":\"result\",\"jobId\":\"job-1-aaa987\",\"generation\":1,\"kind\":\"success\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi 3.12.0 / QuickJS-NG 0.19.0 (0.19.0)\",\"value\":{\"tag\":\"number\",\"value\":42},\"console\":[],\"consoleTruncated\":false,\"durationMs\":19.400000035762787,\"vmStartMs\":6.300000011920929,\"linearMemoryBytes\":1441792}"
+    },
+    {
+      "id": "offline-ts-first-compile",
+      "status": "FAIL",
+      "detail": "compiler worker is 7.32 MB and exceeds the 3 MiB precache cap; result={\"type\":\"result\",\"jobId\":\"job-2-cea2b3\",\"generation\":2,\"kind\":\"internal-trap\",\"engine\":\"quickjs-wasi\",\"engineLabel\":\"quickjs-wasi\",\"message\":\"compiler worker failed\",\"line\":null,\"column\":null,\"console\":[],\"consoleTruncated\":false,\"durationMs\":0}"
+    },
+    {
+      "id": "offline-no-remote",
+      "status": "PASS",
+      "detail": "only local/blob requests"
+    },
+    {
+      "id": "compiler-precache",
+      "status": "FAIL",
+      "detail": "compiler.worker-CjcyRGLX.js 7317664 bytes precached=false"
+    }
+  ]
+}

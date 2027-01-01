@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Canvas R0 runtime spike</title>
+    <style>
+      :root { color-scheme: light dark; font-family: ui-sans-serif, system-ui, sans-serif; }
+      body { margin: 0; padding: 16px; }
+      main { max-width: 1100px; margin: 0 auto; display: grid; gap: 12px; }
+      header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+      label { display: grid; gap: 4px; font-size: 13px; }
+      textarea { width: 100%; min-height: 140px; font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+      pre { white-space: pre-wrap; word-break: break-word; background: #1113; padding: 8px; min-height: 48px; }
+      .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .meta { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; }
+      button { padding: 6px 12px; }
+      @media (max-width: 800px) { .row { grid-template-columns: 1fr; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <strong>R0 spike harness</strong>
+        <label>Engine
+          <select id="engine">
+            <option value="quickjs-wasi">quickjs-wasi 3.12.0</option>
+            <option value="quickjs-emscripten-ng">quickjs-emscripten NG 0.12.1</option>
+          </select>
+        </label>
+        <label>Language
+          <select id="language">
+            <option value="javascript">JavaScript</option>
+            <option value="typescript">TypeScript</option>
+          </select>
+        </label>
+        <button id="run" type="button">Run</button>
+        <button id="stop" type="button">Stop</button>
+      </header>
+      <div class="meta">
+        <span>Status: <b id="status">idle</b></span>
+        <span>Engine: <b id="identity">quickjs-wasi</b></span>
+        <span>Duration: <b id="duration"></b></span>
+        <span>Heartbeat: <b id="heartbeat">0</b></span>
+        <span>Max heartbeat gap: <b id="heartbeat-gap">0</b> ms</span>
+      </div>
+      <label>Source
+        <textarea id="source" spellcheck="false"></textarea>
+      </label>
+      <label>Explicit JSON input
+        <textarea id="input" spellcheck="false" placeholder='{"n":1}'></textarea>
+      </label>
+      <div class="row">
+        <section>
+          <h2>Result</h2>
+          <pre id="result"></pre>
+        </section>
+        <section>
+          <h2>Console</h2>
+          <pre id="console"></pre>
+        </section>
+      </div>
+      <section>
+        <h2>Diagnostic</h2>
+        <pre id="diagnostic"></pre>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
