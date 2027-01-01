@@ -10,6 +10,7 @@ This is a source-and-test review candidate, not a security audit and not a claim
 | --- | --- |
 | Feature branch | `feature/r2-script-nodes` |
 | Branch URL | https://github.com/Raais/canvas/tree/feature/r2-script-nodes |
+| Implementation commit | `db041c071708a62bb15ab360e2ac46391167f663` |
 | Base / current main | `6bcdb2f294fa61e1299c32a94245d3c34b5f3820` |
 | Board schema / ZIP / clipboard / IndexedDB | 20 / 2 / 1 / 1 |
 | Deploy workflow | unchanged: push to `main` or `workflow_dispatch` only |
