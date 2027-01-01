@@ -11,6 +11,7 @@ This is a source-and-test review candidate, not a security audit and not a claim
 | Reviewed R0.1 commit | `5fa70879471571c00a43209406003a12b561bb53` |
 | Production main at start | `9929dd416b2cc17684f76f6927a79df42f3a7257` |
 | Feature branch | `feature/r1-script-playground` |
+| Implementation commit | `87692400d8c0ac41f58539f1d520b22a78a32fa9` |
 | Board schema / ZIP / clipboard / IndexedDB | 19 / 2 / 1 / 1, unchanged |
 | Deploy workflow | push to `main` or `workflow_dispatch` only |
 
