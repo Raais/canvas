@@ -86,7 +86,7 @@ export default defineConfig({
         skipWaiting: false,
         clientsClaim: true,
         globPatterns: ['**/*.{js,css,html,ico,png,woff2,webmanifest,mjs,bcmap,pfb,ttf,wasm}'],
-        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         navigateFallback: '/canvas/index.html',
         navigateFallbackAllowlist: [/^\/canvas\/?/],
         navigateFallbackDenylist: [/^\/(?!canvas\/).*/],

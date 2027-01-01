@@ -1,0 +1,84 @@
+{
+  "browser": "159.0.8154.113",
+  "url": "http://127.0.0.1:4180/canvas/",
+  "chromePath": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "results": [
+    {
+      "id": "open-playground",
+      "status": "PASS",
+      "detail": "opened from Project menu",
+      "ms": 983
+    },
+    {
+      "id": "ts-example",
+      "status": "PASS",
+      "detail": "▾ Array(1) 0 \"Alex\"",
+      "ms": 326
+    },
+    {
+      "id": "js-arith",
+      "status": "PASS",
+      "detail": "3",
+      "ms": 318
+    },
+    {
+      "id": "ts-diagnostic",
+      "status": "PASS",
+      "detail": "error line 1:7 Type 'string' is not assignable to type 'number'.",
+      "ms": 249
+    },
+    {
+      "id": "js-import-denied",
+      "status": "PASS",
+      "detail": "imports and exports are not available in the guest",
+      "ms": 147
+    },
+    {
+      "id": "stop-loop",
+      "status": "PASS",
+      "detail": "42",
+      "ms": 624
+    },
+    {
+      "id": "invalid-input",
+      "status": "PASS",
+      "detail": "input must be empty or valid JSON"
+    },
+    {
+      "id": "reload-draft",
+      "status": "PASS",
+      "detail": "\"draft-persist\""
+    },
+    {
+      "id": "board-note-smoke",
+      "status": "PASS",
+      "detail": "text notes 1"
+    },
+    {
+      "id": "no-remote-network",
+      "status": "PASS",
+      "detail": "only local app requests"
+    },
+    {
+      "id": "wasm-request",
+      "status": "PASS",
+      "detail": "http://127.0.0.1:4180/canvas/assets/quickjs-capped-Chi70zLZ.wasm"
+    },
+    {
+      "id": "offline-js",
+      "status": "PASS",
+      "detail": "3"
+    },
+    {
+      "id": "offline-ts",
+      "status": "PASS",
+      "detail": "7"
+    },
+    {
+      "id": "repeat-runs",
+      "status": "PASS",
+      "detail": "100/100 runs returned 3",
+      "ms": 24091
+    }
+  ]
+}

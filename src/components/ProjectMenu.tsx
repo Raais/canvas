@@ -1,4 +1,4 @@
-import { SlidersHorizontal } from 'lucide-react';
+import { Code2, SlidersHorizontal } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { ATLAS_LAB_ENABLED } from '../backgrounds/atlas-tuning';
 import { archivePressure } from '../ingest/admission';
@@ -31,6 +31,7 @@ type ProjectMenuProps = {
   onUpgrade: () => void;
   onToggle: () => void;
   onShortcuts: () => void;
+  onPlayground: () => void;
   onExport: () => void;
   onExportNew: () => void;
   onImport: (file: File) => void;
@@ -62,6 +63,7 @@ export function ProjectMenu({
   onUpgrade,
   onToggle,
   onShortcuts,
+  onPlayground,
   onExport,
   onExportNew,
   onImport,
@@ -168,6 +170,10 @@ export function ProjectMenu({
           </section>
           <div className="project-divider" />
           {aiAccess}
+          <button type="button" className="shortcuts-button" onClick={onPlayground}>
+            <Code2 size={14} strokeWidth={1.75} />
+            Script Playground
+          </button>
           <button type="button" className="shortcuts-button" onClick={onShortcuts}>
             Keyboard shortcuts
           </button>

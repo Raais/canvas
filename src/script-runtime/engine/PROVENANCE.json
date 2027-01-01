@@ -1,0 +1,38 @@
+{
+  "artifact": "src/script-runtime/engine/quickjs-capped.wasm",
+  "sha256": "138cd1426f303b0508b0aad7f04f391eabcb919011c800f5922dc053d37f21aa",
+  "rawBytes": 810830,
+  "gzipBytes": 335406,
+  "memory": {
+    "kind": "defined",
+    "minPages": 18,
+    "maxPages": 2048,
+    "maxBytes": 134217728
+  },
+  "wrapper": {
+    "name": "quickjs-wasi",
+    "version": "3.12.0",
+    "tag": "quickjs-wasi@3.12.0",
+    "commit": "866cb01c0a25fe34fd12ce0da76760b8e6096703",
+    "license": "MIT",
+    "npmIntegrity": "sha512-hE78hEjGwRPXtMK3+hbBbGTg2Ms/DXF5dhZkpaEqpHwF9FkrlrZ4RKtb1UMbEdUoTlH7EfqX+MvGrvwzP7XzwQ=="
+  },
+  "engine": {
+    "name": "QuickJS-NG",
+    "version": "0.19.0",
+    "submoduleCommit": "1be9d97be830a174ac53ff64fa3d819d264c62df",
+    "license": "MIT"
+  },
+  "toolchain": {
+    "wasiSdk": "32.0",
+    "wasiSdkArchive": "wasi-sdk-32.0-arm64-macos.tar.gz",
+    "wasiSdkSha256": "383be7fe00ae04691e1859164fd99970a528c55d624b886ed59f7933898b933d",
+    "clang": "22.1.0-wasi-sdk",
+    "llvmCommit": "4434dabb69916856b824f68a64b029c67175e532",
+    "wasmOpt": "skipped"
+  },
+  "linkFlag": "-Wl,--max-memory=134217728",
+  "repeatBuild": "byte-identical on the recorded macOS arm64 toolchain",
+  "guestHeapBytes": 67108864,
+  "stackBytes": 524288
+}

@@ -165,6 +165,7 @@ import { ProjectMenu } from './ProjectMenu';
 import { ShortcutsOverlay } from './ShortcutsOverlay';
 
 const PdfViewer = lazy(() => import('./PdfViewer').then((module) => ({ default: module.PdfViewer })));
+const ScriptPlayground = lazy(() => import('./ScriptPlayground').then((module) => ({ default: module.ScriptPlayground })));
 const DitherAtlasLayer = lazy(() => import('../backgrounds/DitherAtlasLayer'));
 const TopographicContoursLayer = lazy(() => import('../backgrounds/TopographicContoursLayer'));
 import { Toolbar, type CanvasTool } from './Toolbar';
@@ -257,6 +258,12 @@ function BoardSurface({ session }: { session: SessionProps }) {
   const [draft, setDraft] = useState<Rect | null>(null);
   const [projectOpen, setProjectOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [playgroundOpen, setPlaygroundOpen] = useState(false);
+  const playgroundRunningRef = useRef(false);
+  const playgroundOpenRef = useRef(false);
+  const playgroundFlushRef = useRef<(() => void) | null>(null);
+  const playgroundReturn = useRef<HTMLElement | null>(null);
+  playgroundOpenRef.current = playgroundOpen;
   const [usage, setUsage] = useState<LogicalUsage | null>(null);
   const [estimate, setEstimate] = useState<{ usage?: number; quota?: number } | null>(null);
   const [persisted, setPersisted] = useState<boolean | null>(null);
@@ -378,7 +385,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
   confirmingRef.current = confirming !== null;
   const writerRef = useRef(false);
   const overlayRef = useRef(false);
-  overlayRef.current = projectOpen || shortcutsOpen || confirming !== null || searchOpen || viewsOpen || passwordPrompt !== null || voiceOpen || suitcaseId !== null || pdfNodeId !== null || alchemyId !== null;
+  overlayRef.current = projectOpen || shortcutsOpen || playgroundOpen || confirming !== null || searchOpen || viewsOpen || passwordPrompt !== null || voiceOpen || suitcaseId !== null || pdfNodeId !== null || alchemyId !== null;
   const foreignRef = useRef(false);
   const exportHold = useRef<{ board: Board; assets: AssetRecord[]; unsaved: boolean; key: string } | null>(null);
   const pasteRepeat = useRef({ key: '', count: 0 });
@@ -527,6 +534,8 @@ function BoardSurface({ session }: { session: SessionProps }) {
         adjustingRotation: rotationAdjustRef.current,
         drawing: inkGestureRef.current,
         pdfViewing: pdfOpenRef.current,
+        playgroundOpen: playgroundOpenRef.current,
+        playgroundRunning: playgroundRunningRef.current,
         focusedField,
         readOnly: blockedRef.current,
         saveStatus: statusRef.current,
@@ -535,6 +544,7 @@ function BoardSurface({ session }: { session: SessionProps }) {
         expectationMatches,
       });
     };
+    playgroundFlushRef.current?.();
     let decision = input();
     if (decision.action === 'flush' && !blockedRef.current) {
       current.saveNow();
@@ -3016,6 +3026,12 @@ function BoardSurface({ session }: { session: SessionProps }) {
                 replaceBoard(next);
                 queue.schedule(300);
               }}
+              onPlayground={() => {
+                const active = document.activeElement;
+                playgroundReturn.current = active instanceof HTMLElement ? active : null;
+                setProjectOpen(false);
+                setPlaygroundOpen(true);
+              }}
               onShortcuts={() => {
                 setProjectOpen(false);
                 setShortcutsOpen(true);
@@ -3267,6 +3283,22 @@ function BoardSurface({ session }: { session: SessionProps }) {
           <XrayStatusChip query={searchQuery} count={xrayScene.matchCount} onEdit={() => setSearchOpen(true)} onExit={() => setXrayEnabled(false)} />
         ) : null}
         {shortcutsOpen ? <ShortcutsOverlay onClose={() => setShortcutsOpen(false)} /> : null}
+        {playgroundOpen ? (
+          <Suspense fallback={<div className="script-layer"><div className="script-playground" role="dialog" aria-label="Opening Script Playground"><p className="script-help">Opening Script Playground…</p></div></div>}>
+            <ScriptPlayground
+              readOnly={readOnly}
+              registerFlush={(flush) => { playgroundFlushRef.current = flush; }}
+              onRunningChange={(running) => { playgroundRunningRef.current = running; }}
+              onClose={() => {
+                playgroundFlushRef.current?.();
+                playgroundRunningRef.current = false;
+                setPlaygroundOpen(false);
+                playgroundReturn.current?.focus();
+                playgroundReturn.current = null;
+              }}
+            />
+          </Suspense>
+        ) : null}
         {viewsOpen && !chromeHidden ? (
           <SavedViewsPanel
             views={board.savedViews}

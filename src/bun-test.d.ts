@@ -10,5 +10,7 @@ type Expectation = {
   toBeNull(): void;
   toHaveLength(length: number): void;
   toBeGreaterThan(value: number): void;
+  toBeLessThanOrEqual(value: number): void;
   toContain(value: unknown): void;
+  not: Expectation;
 };

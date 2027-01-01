@@ -8,6 +8,8 @@ export type PwaUpdateInput = {
   adjustingRotation: boolean;
   drawing?: boolean;
   pdfViewing?: boolean;
+  playgroundOpen?: boolean;
+  playgroundRunning?: boolean;
   focusedField: boolean;
   readOnly: boolean;
   saveStatus: PwaSaveStatus;
@@ -29,6 +31,8 @@ export function decidePwaUpdate(input: PwaUpdateInput): PwaUpdateDecision {
   if (input.adjustingRotation) return { action: 'block', reason: 'Finish the image rotation before updating.' };
   if (input.drawing) return { action: 'block', reason: 'Finish the pen stroke before updating.' };
   if (input.pdfViewing) return { action: 'block', reason: 'Close the PDF viewer before updating.' };
+  if (input.playgroundRunning) return { action: 'block', reason: 'Stop the Script Playground run before updating.' };
+  if (input.playgroundOpen) return { action: 'block', reason: 'Close Script Playground before updating.' };
   if (input.saveStatus === 'error' || input.hasRecovery) {
     return { action: 'block', reason: 'A save still needs attention. Keep this board, or download a recovery ZIP, before updating.' };
   }

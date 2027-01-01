@@ -6,11 +6,17 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node ./node_modules/typescript/bin/tsc --noEmit",
     "test": "bun test",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/lang-javascript": "6.2.5",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/lint": "6.9.8",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.5",
     "@dagrejs/dagre": "^3.1.5",
     "@noble/ciphers": "2.5.0",
     "@tanstack/highlight": "^1.2.12",
@@ -29,7 +35,8 @@
     "react-markdown": "^10.1.0",
     "react-pdf": "11.1.0",
     "remark-gfm": "^4.0.1",
-    "unist-util-visit": "^5.2.0"
+    "unist-util-visit": "^5.2.0",
+    "quickjs-wasi": "3.12.0"
   },
   "devDependencies": {
     "@jitl/quickjs-ng-wasmfile-release-sync": "0.32.0",
@@ -37,12 +44,12 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "browser-typescript": "npm:typescript@6.0.3",
     "happy-dom": "^21.0.4",
     "monaco-editor": "0.55.1",
     "playwright-core": "1.57.0",
     "quickjs-emscripten": "0.32.0",
     "quickjs-emscripten-core": "0.32.0",
-    "quickjs-wasi": "3.12.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vite-plugin-pwa": "^2.0.0"
